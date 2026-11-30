@@ -1,8 +1,8 @@
 # AGENTS.md — ImageNote engineering baseline
 
 Repository-wide notes for automated agents and contributors. See
-`imagenote_claude_code_plan/CLAUDE.md` and `imagenote_claude_code_plan/PHASE_1_PLAN.md`
-for architecture rules and task scope.
+`CLAUDE.md` and `imagenote_claude_code_plan/PHASE_1_PLAN.md` for architecture
+rules and task scope.
 
 ## Prerequisites
 
