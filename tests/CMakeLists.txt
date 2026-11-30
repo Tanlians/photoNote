@@ -44,5 +44,20 @@ target_link_libraries(logger_test PRIVATE imagenote_platform)
 imagenote_add_unit_test(platform_primitives_test unit/platform/primitives_test.cpp)
 target_link_libraries(platform_primitives_test PRIVATE imagenote_platform)
 
+imagenote_add_unit_test(router_test unit/delivery/router_test.cpp)
+target_link_libraries(router_test PRIVATE imagenote_delivery_http)
+
+imagenote_add_unit_test(http_status_test unit/delivery/http_status_test.cpp)
+target_link_libraries(http_status_test PRIVATE imagenote_delivery_http)
+
+imagenote_add_unit_test(json_response_test unit/delivery/json_response_test.cpp)
+target_link_libraries(json_response_test PRIVATE imagenote_delivery_http)
+
+imagenote_add_unit_test(gateway_core_test unit/delivery/gateway_core_test.cpp)
+target_link_libraries(gateway_core_test PRIVATE imagenote_delivery_http)
+
+imagenote_add_unit_test(health_handler_test unit/delivery/health_handler_test.cpp)
+target_link_libraries(health_handler_test PRIVATE imagenote_delivery_http)
+
 imagenote_add_unit_test(task_executor_test unit/executor/task_executor_test.cpp)
 target_link_libraries(task_executor_test PRIVATE imagenote_platform)

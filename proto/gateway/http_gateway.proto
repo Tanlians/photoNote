@@ -1,0 +1,15 @@
+syntax = "proto2";
+
+package imagenote.gateway;
+
+option cc_generic_services = true;
+
+// The request and response messages are intentionally empty: brpc's
+// http_master_service hands the real HTTP request/response to the service
+// through brpc::Controller.
+message HttpRequest {}
+message HttpResponse {}
+
+service HttpGateway {
+  rpc default_method(HttpRequest) returns (HttpResponse);
+};
