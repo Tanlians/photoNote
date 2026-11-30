@@ -40,4 +40,5 @@ set(CMAKE_BUILD_RPATH "${IMAGENOTE_BRPC_LIB_DIR};${IMAGENOTE_DEPS_PREFIX}/lib")
 set(CMAKE_INSTALL_RPATH "${IMAGENOTE_BRPC_LIB_DIR};${IMAGENOTE_DEPS_PREFIX}/lib")
 
 enable_testing()
+add_subdirectory(backend)
 add_subdirectory(tests)

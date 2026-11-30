@@ -1,3 +1,22 @@
+# Build a unit-test executable from the supplied sources, link it against the
+# shared contracts and GoogleTest, and register it with CTest under the "unit"
+# label. The tests/ directory is on the include path so tests can use
+# "support/fake_random.h" and similar helpers.
+function(imagenote_add_unit_test name)
+  add_executable("${name}" ${ARGN})
+  target_link_libraries("${name}"
+    PRIVATE
+      imagenote_shared
+      GTest::gtest_main
+      GTest::gtest
+      Threads::Threads)
+  target_include_directories("${name}" PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  imagenote_enable_warnings("${name}")
+
+  add_test(NAME "${name}" COMMAND "${name}")
+  set_tests_properties("${name}" PROPERTIES LABELS "unit")
+endfunction()
+
 add_executable(build_smoke_test unit/smoke/build_smoke_test.cpp)
 target_link_libraries(build_smoke_test
   PRIVATE
@@ -8,3 +27,7 @@ imagenote_enable_warnings(build_smoke_test)
 
 add_test(NAME build_smoke_test COMMAND build_smoke_test)
 set_tests_properties(build_smoke_test PROPERTIES LABELS "unit")
+
+imagenote_add_unit_test(result_test unit/shared/result_test.cpp)
+imagenote_add_unit_test(object_key_test unit/shared/object_key_test.cpp)
+imagenote_add_unit_test(request_id_test unit/shared/request_id_test.cpp)
