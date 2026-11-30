@@ -72,9 +72,10 @@ c12a6fe feat(platform): add bounded task executor
 3e2d1f5 feat(platform): add brpc redis cache adapter
 f84d7ad feat(platform): add atomic local object storage
 ae8a26c feat(app): wire phase 1 server and migrator
+758b15c docs: phase 1 delivery notes
 ```
 
-The documentation/root-instruction move is committed after this report.
+`758b15c` also moves `CLAUDE.md`/`CLAUDE_CODE_PLAN.md` to the repository root.
 
 ## 5. Known limitations and remaining risks
 
