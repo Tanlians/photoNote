@@ -28,7 +28,7 @@
 
 | 结论 | 证据 | 对计划的影响 |
 |---|---|---|
-| brpc 自带 MySQL 客户端，支持 `PROTOCOL_MYSQL`、prepared statement、事务、pooled/single 连接 | `brpc/policy/mysql/mysql.h`、`mysql_statement.h`、`mysql_transaction.h`；`example/mysql_c++/mysql_stmt.cpp` 已用 `NewMysqlStatement` + `AddParam` + `Channel.CallMethod`；本次已用 `g++` 实际链接 `NewMysqlStatement`/`MysqlAuthenticator` 成功（exit 0） | **不需要安装 libmysqlclient-dev**；MySQL adapter 直接封装 brpc 客户端，天然 bthread 友好 |
+| brpc 自带 MySQL 客户端，支持 `PROTOCOL_MYSQL`、prepared statement、事务、pooled 连接；**不支持 `connection_type=single`** | `brpc/policy/mysql/mysql.h`、`mysql_statement.h`、`mysql_transaction.h`；`example/mysql_c++/mysql_stmt.cpp` 已用 `NewMysqlStatement` + `AddParam` + `Channel.CallMethod`；本次已用 `g++` 实际链接 `NewMysqlStatement`/`MysqlAuthenticator` 成功（exit 0），并实测 prepared/CRUD/NULL/1062/事务/GET_LOCK 并发 | **不需要安装 libmysqlclient-dev**；MySQL adapter 直接封装 brpc 客户端，天然 bthread 友好。迁移锁使用 pooled `MysqlTransaction` 固定 socket，DDL/DML 走普通 pooled 连接 |
 | brpc 自带 Redis 客户端，支持 `PROTOCOL_REDIS` 和 pooled channel | `brpc/redis.h`；`example/redis_c++/redis_cli.cpp` 使用 `brpc::RedisRequest` + `Channel.CallMethod`；本次已实际链接 `RedisRequest` 成功（exit 0） | **不需要 hiredis**；Redis adapter 直接封装 brpc Redis |
 | brpc 自带 RapidJSON（命名空间 `butil::rapidjson`） | `butil/third_party/rapidjson/*`、`json2pb/rapidjson.h` | Phase 1 不新增 JSON 依赖；用内部 `JsonObject` 包装隔离 |
 | brpc MySQL 客户端支持 NULL 参数（`butil::StringPiece()` 空 data 触发 null mask） | `mysql_command.cpp` 的 `MYSQL_FIELD_TYPE_STRING` 分支与 null mask | `MySqlParam` 可支持 `nullptr`；需集成测试确认 |
@@ -122,7 +122,9 @@ proto/
     └── http_gateway.proto                  # 空消息 + HttpGateway.default_method（brpc master service 契约）
 
 backend/
+├── CMakeLists.txt                          # add_subdirectory(shared/platform/delivery/app/tools)
 ├── shared/
+│   ├── CMakeLists.txt                      # imagenote_shared STATIC；include root = backend/
 │   ├── error.h                             # ErrorCode + Error（public message / internal detail 分离）
 │   ├── result.h                            # Result<T> + Status（std::variant，无异常依赖）
 │   ├── logging.h                           # LogLevel、LogField、ILogger 接口
@@ -139,6 +141,7 @@ backend/
 │       ├── object_key.h                    # ObjectKey 值对象：随机生成/解析/相对路径
 │       └── object_key.cpp
 ├── platform/
+│   ├── CMakeLists.txt                      # imagenote_platform STATIC
 │   ├── config/
 │   │   ├── app_config.h                    # Server/MySql/Redis/Storage/Log/AppConfig 结构
 │   │   ├── config_loader.h                 # ConfigLoader：文件 + 环境覆盖 + 校验
@@ -183,7 +186,9 @@ backend/
 │       ├── mysql_migration_store.h         # schema_migrations + advisory lock + 单语句执行
 │       └── mysql_migration_store.cpp
 ├── delivery/
+│   ├── CMakeLists.txt                      # add_subdirectory(http)
 │   └── http/
+│       ├── CMakeLists.txt                  # imagenote_delivery_http STATIC
 │       ├── http_request.h                  # HttpMethod/HttpRequestContext/HttpResponse（无 brpc）
 │       ├── router.h                        # 路由表、:param、404/405
 │       ├── router.cpp
@@ -201,12 +206,14 @@ backend/
 │           ├── health_handler.h            # /healthz、/readyz + 可注入 probes
 │           └── health_handler.cpp
 ├── app/
+│   ├── CMakeLists.txt                      # imagenote_app STATIC；server/migrate 可执行文件在根 CMake
 │   ├── server_config.h                     # AppConfig -> brpc::ServerOptions；global max_body_size
 │   ├── server_config.cpp
 │   ├── application.h                       # Composition Root、Start/Stop/Run
 │   ├── application.cpp
 │   └── main.cpp                            # gflags、配置加载、日志、启动/退出码
 └── tools/
+    ├── CMakeLists.txt                      # imagenote_migrate 可执行文件
     └── migrate_main.cpp                    # imagenote_migrate：up/status CLI
 
 migrations/
@@ -312,7 +319,7 @@ tests/
 | `app/server_config.*` | `AppConfig` -> `brpc::ServerOptions`；设置 `brpc::FLAGS_max_body_size` | 业务装配 |
 | `app/application.*` | Composition Root：构造/启动/停止依赖；路由注册；server 生命周期 | 业务规则 |
 | `app/main.cpp` | gflags、配置加载、日志初始化、退出码 | 业务处理 |
-| `backend/tools/migrate_main.cpp` | `imagenote_migrate` CLI：`up`/`status`，single-connection MySQL | 服务启动 |
+| `backend/tools/migrate_main.cpp` | `imagenote_migrate` CLI：`up`/`status`；pooled 锁会话（固定 socket）+ 普通 pooled 工作查询 | 服务启动 |
 
 ---
 
@@ -404,7 +411,7 @@ main
 
 - **MySQL/Redis**：使用 brpc Channel 的同步 `CallMethod`；在 bthread 中会 yield worker，不是阻塞 OS 线程；配置短超时（MySQL 默认 1s、Redis 默认 200ms），`max_retry=0` 或有限值。禁止在 bthread 上使用 `std::condition_variable::wait`。
 - **本地文件**：`LocalFileStorage` 的 Put/Delete/Stat 在内部 `TaskExecutor` 线程执行阻塞文件 IO；回调在 executor 线程触发。调用方不得假设回调在 bthread 上。
-- **迁移工具**：独立进程、主线程运行，允许阻塞；使用 `connection_type=single` 的 brpc MySQL Channel，保证 `GET_LOCK`/`RELEASE_LOCK` 同一连接。
+- **迁移工具**：独立进程、主线程运行，允许阻塞；brpc MySQL **不支持 `connection_type=single`**（已实测）。使用 pooled Channel + 一个 `MysqlTransaction` 固定 socket 作为锁会话执行 `GET_LOCK`/`RELEASE_LOCK`；迁移 SQL 与 `schema_migrations` 记录走普通 pooled 连接。锁会话与工作连接分离，锁仍由同一 MySQL session 持有。
 - **有界性**：`TaskExecutor` 固定 worker + 有界 queue；队列满返回错误，不无限堆积。MySQL/Redis 连接由 brpc Channel 的 pooled 连接管理，设置超时与最大重试。
 - **禁止**：在 Domain/Application（未来）中直接起 thread、直接 sleep、无界队列、无超时网络调用。
 
@@ -642,7 +649,7 @@ class ObjectKey {
  public:
   static Result<ObjectKey> Parse(std::string_view text);
   static Result<ObjectKey> Generate(IRandom& random);
-  const std::string& value() const;  // "aa/bb/<32hex>"
+  const std::string& value() const;  // "aa/bb/<28hex>"（总 16 字节 -> 32 hex）
 };
 ```
 
@@ -667,7 +674,7 @@ class IObjectStorage {
 };
 ```
 
-- `ObjectKey` 格式：`[a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{32}`（16 随机字节 hex，前两对做目录分片）；只允许小写 hex 与 `/`；拒绝 `..`、反斜杠、NUL、空段、超长。
+- `ObjectKey` 格式：`[a-f0-9]{2}/[a-f0-9]{2}/[a-f0-9]{28}`（16 随机字节 -> 32 hex，前两对做目录分片，剩余 28 hex 作文件名）；只允许小写 hex 与 `/`；拒绝 `..`、反斜杠、NUL、空段、超长。
 - `LocalFileStorage`：root 在构造时 `realpath` 且必须是目录；数据大小先校验；写 `.tmp/<random>`，`open(O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC|O_NOFOLLOW, 0600)`，循环 write，`fsync`，`rename` 到最终 key 路径，`fsync` 父目录；任一步失败删除临时文件并回调错误。
 - 目标 key 已存在：返回 `kConflict`（不覆盖），随机 key 正常不会冲突。
 - 删除幂等：不存在 -> `Status::Ok()`；Stat 不存在 -> `kNotFound`。
@@ -755,7 +762,10 @@ class MySqlClient : public IMySqlClient {
 - 事务：`brpc::NewMysqlTransaction(channel, opts)`；`MysqlRequest(tx.get(), stmt.get())`；`Commit/Rollback` 必须显式调用；失败时记录 detail，禁止返回 SQL 错误给客户端。注意 brpc 事务析构会 `CHECK(rollback())`，因此 wrapper 必须在析构前显式结束事务，并在无法回滚时记录 critical（该路径需集成测试确认）。
 - 错误映射：1062 -> `kConflict`；2006/2013/1205/1213 -> `kUnavailable`；1045 -> `kInternal`（不泄漏认证细节）；默认 `kInternal`；`detail` 仅含 errcode/safe 文本。
 - 超时/重试：默认不重试，避免非幂等重复；由上层决定。
-- `Query` 在 pooled 连接上**不保证会话粘性**；`GET_LOCK`/多语句事务等依赖同一连接的操作用独立 `connection_type=single` 客户端（迁移工具即如此），或使用 `IMySqlTransaction` 绑定的 socket。
+- `Query` 在 pooled 连接上**不保证会话粘性**；`GET_LOCK` 等依赖同一连接的操作用 `IMySqlTransaction` 绑定的 socket（pooled），不要把 `GET_LOCK` 与 `RELEASE_LOCK` 分派到普通 pooled 查询。
+- **字段访问器必须按类型分派**：实测 `BIGINT` 有符号列要用 `sbigint()`，无符号用 `bigint()`，字符串用 `string()`；错误 accessor 会触发 brpc `CHECK` 日志。`MySqlField` 统一复制为 `std::string`，由上层按需解析。
+- **参数数量必须先校验**：`MysqlRequest::AddParam` 在参数过多时会 `CHECK`；wrapper 必须在调用前验证 `params.size() == stmt->param_count()`。
+- brpc MySQL 不支持 `connection_type=single`；迁移锁会话用 pooled `MysqlTransaction` 固定 socket，DDL/DML 走普通 pooled 连接（实测在事务 socket 上执行 `CREATE TABLE` 会超时）。
 
 ### 5.7 HTTP 路由、GatewayCore、JSON 信封
 
@@ -890,7 +900,8 @@ class MigrationRunner {
 - 文件名：`^([0-9]{4})_([a-z0-9_]+)\.up\.sql$`；版本唯一、递增；拒绝 symlink；文件大小上限 1MB。
 - `Up`：EnsureTable -> AcquireLock -> 扫描/对比 -> 校验已应用文件存在且 checksum 未变 -> 按版本执行 pending -> ReleaseLock。已应用版本对应文件缺失或 checksum 改变 -> 失败，不执行任何 pending。
 - 每个迁移文件**只允许一条 SQL 语句**（Phase 1 约束）；避免 SQL 拆分器。DDL 在 MySQL 中隐式提交，事务无法完全回滚；因此迁移必须前向、幂等/可修复，失败时停止并保留锁释放。
-- `MySqlMigrationStore` 使用 `connection_type=single` 的 `MySqlClient`，保证 `GET_LOCK`/`RELEASE_LOCK`/`START TRANSACTION` 在同一连接；记录插入用 prepared statement。
+- `MySqlMigrationStore` 使用一个 pooled `MysqlTransaction` 固定 socket 作为锁会话，执行 prepared `SELECT GET_LOCK(?, ?)` / `SELECT RELEASE_LOCK(?)`；迁移 SQL（单语句）与 `schema_migrations` 记录插入走普通 pooled client；**不在事务 socket 上执行 DDL**（实测会超时）。记录插入用 prepared statement。
+- 迁移执行语义：先执行迁移 SQL（DDL 隐式提交），再插入 `schema_migrations` 记录；若记录插入失败，schema 可能已改变，必须人工检查后重跑（迁移文件应幂等/可修复）。advisory lock 防止并发迁移。
 - `schema_migrations` 由 `EnsureSchemaTable` 创建；Phase 1 没有业务 migration 文件，`migrations/` 仅 README；测试使用 `tests/fixtures` 临时目录。
 
 ---
@@ -949,7 +960,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 | 测试文件 | 覆盖用例 | 关键断言 |
 |---|---|---|
 | `tests/unit/shared/result_test.cpp` | `Ok`/`Err`、move-only 值、`Status`、错误码透传 | `ok()`/`value()`/`error()` 正确；不抛异常 |
-| `tests/unit/shared/object_key_test.cpp` | 随机生成格式、合法解析、`..`/NUL/反斜杠/大写/超长/空段拒绝、相对路径 | 只接受 `aa/bb/<32hex>`；拒绝所有穿越输入 |
+| `tests/unit/shared/object_key_test.cpp` | 随机生成格式、合法解析、`..`/NUL/反斜杠/大写/超长/空段拒绝、相对路径 | 只接受 `aa/bb/<28hex>`（总 32 hex/16 字节）；拒绝所有穿越输入 |
 | `tests/unit/shared/request_id_test.cpp` | 32 hex、合法入站复用、非法入站替换、1 万次唯一 | 格式/字符集/长度；无重复 |
 | `tests/unit/config/config_loader_test.cpp` | 默认值、文件解析、注释/空白、环境密码覆盖、重复/未知 key、非法端口/超时/队列、文件内密码拒绝、URL 校验 | 错误码 `kInvalidArgument`；错误信息不含密码 |
 | `tests/unit/logging/logger_test.cpp` | 级别过滤、UTC、字段、换行转义、password/token/authorization/cookie 脱敏、4 线程并发无交错 | 捕获行符合格式；敏感值不出现；每行完整 |
@@ -1099,6 +1110,7 @@ T0 决策/ADR
 ### T2 — Shared 契约（0.5–1 天）
 
 **Files:**
+- Create: `backend/CMakeLists.txt`、`backend/shared/CMakeLists.txt`
 - Create: `backend/shared/error.h`、`result.h`、`logging.h`、`request_context.h`
 - Create: `backend/shared/types/object_key.h/.cpp`
 - Create: `backend/shared/observability/request_id.h/.cpp`
@@ -1117,6 +1129,7 @@ T0 决策/ADR
 ### T3 — 配置、日志、时钟、随机（1 天）
 
 **Files:**
+- Create: `backend/platform/CMakeLists.txt`
 - Create: `backend/platform/config/{app_config.h,config_loader.h/.cpp}`
 - Create: `backend/platform/logging/{logger,redaction}.h/.cpp`
 - Create: `backend/platform/time/system_clock.h/.cpp`
@@ -1151,6 +1164,7 @@ T0 决策/ADR
 
 **Files:**
 - Create: `proto/gateway/http_gateway.proto`
+- Create: `backend/delivery/CMakeLists.txt`、`backend/delivery/http/CMakeLists.txt`
 - Create: `backend/delivery/http/{http_request.h,router.h/.cpp,http_status.h/.cpp,json_object.h/.cpp,json_response.h/.cpp,gateway_core.h/.cpp}`
 - Create: `backend/delivery/http/handlers/health_handler.h/.cpp`
 - Tests: `tests/unit/delivery/{router,json_response,http_status,gateway_core}_test.cpp`（复用 T2/T3 的 fakes）
@@ -1229,6 +1243,7 @@ T0 决策/ADR
 
 **Files:**
 - Create: `backend/delivery/http/{gateway_service.h/.cpp}`
+- Create: `backend/app/CMakeLists.txt`、`backend/tools/CMakeLists.txt`
 - Create: `backend/app/{server_config.h/.cpp,application.h/.cpp,main.cpp}`
 - Create: `scripts/smoke_phase1.sh`
 - Tests: `tests/unit/app/server_config_test.cpp`（以及 T5/T6/T8/T9 的集成）
@@ -1238,7 +1253,7 @@ T0 决策/ADR
 - [ ] 实现 GatewayService（Controller -> HttpRequestContext；HttpResponse -> Controller；ClosureGuard）。
 - [ ] 实现 Application：构造依赖、路由注册、probes、server options、Start/Stop/Run；`server_` 最后声明。
 - [ ] 实现 main：`--config`、`--version`；加载失败退出 1；启动失败清理；SIGTERM 优雅退出。
-- [ ] 实现 migrate CLI：`up`/`status`、`connection_type=single`、日志不输出密码。
+- [ ] 实现 migrate CLI：`up`/`status`、pooled 锁会话（固定 `MysqlTransaction` socket）+ 普通 pooled 工作查询、日志不输出密码。
 - [ ] 运行 smoke：healthz 200、readyz 503（无服务）、404/405、request_id、internal_port /status、无残留。
 - [ ] 提交 `feat(app): wire phase 1 server and migrator`。
 - [ ] **验收：** 服务可启动/停止；无 MySQL/Redis 时不崩溃；错误 JSON 统一；internal_port 独立；日志无敏感信息。
