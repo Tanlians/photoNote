@@ -31,3 +31,15 @@ set_tests_properties(build_smoke_test PROPERTIES LABELS "unit")
 imagenote_add_unit_test(result_test unit/shared/result_test.cpp)
 imagenote_add_unit_test(object_key_test unit/shared/object_key_test.cpp)
 imagenote_add_unit_test(request_id_test unit/shared/request_id_test.cpp)
+
+imagenote_add_unit_test(config_loader_test unit/config/config_loader_test.cpp)
+target_link_libraries(config_loader_test PRIVATE imagenote_platform)
+target_compile_definitions(config_loader_test
+  PRIVATE
+    IMAGENOTE_CONFIG_EXAMPLE_PATH="${CMAKE_SOURCE_DIR}/config/imagenote.conf.example")
+
+imagenote_add_unit_test(logger_test unit/logging/logger_test.cpp)
+target_link_libraries(logger_test PRIVATE imagenote_platform)
+
+imagenote_add_unit_test(platform_primitives_test unit/platform/primitives_test.cpp)
+target_link_libraries(platform_primitives_test PRIVATE imagenote_platform)

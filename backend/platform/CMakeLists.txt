@@ -1,0 +1,22 @@
+add_library(imagenote_platform STATIC
+  config/config_loader.cpp
+  logging/logger.cpp
+  logging/redaction.cpp
+  time/system_clock.cpp
+  crypto/openssl_random.cpp
+  crypto/sha256.cpp)
+
+# Consumers include "platform/config/app_config.h", "platform/logging/logger.h",
+# and so on, with backend/ as the include root.
+target_include_directories(imagenote_platform
+  PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/..)
+
+target_link_libraries(imagenote_platform
+  PUBLIC
+    imagenote_shared
+  PRIVATE
+    OpenSSL::Crypto
+    Threads::Threads)
+
+imagenote_enable_warnings(imagenote_platform)
