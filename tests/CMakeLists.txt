@@ -81,5 +81,18 @@ imagenote_add_integration_test(mysql_client_integration_test
   integration/mysql/mysql_client_integration_test.cpp)
 set_tests_properties(mysql_client_integration_test PROPERTIES LABELS "integration;mysql")
 
+imagenote_add_unit_test(migration_scanner_test unit/migration/migration_scanner_test.cpp)
+target_link_libraries(migration_scanner_test PRIVATE imagenote_platform)
+
+imagenote_add_unit_test(migration_runner_test unit/migration/migration_runner_test.cpp)
+target_link_libraries(migration_runner_test PRIVATE imagenote_platform)
+
+imagenote_add_integration_test(migration_store_integration_test
+  integration/mysql/migration_store_integration_test.cpp)
+target_compile_definitions(migration_store_integration_test
+  PRIVATE
+    IMAGENOTE_MIGRATIONS_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures/migrations")
+set_tests_properties(migration_store_integration_test PROPERTIES LABELS "integration;mysql")
+
 imagenote_add_unit_test(task_executor_test unit/executor/task_executor_test.cpp)
 target_link_libraries(task_executor_test PRIVATE imagenote_platform)

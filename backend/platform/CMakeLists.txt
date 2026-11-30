@@ -7,7 +7,10 @@ add_library(imagenote_platform STATIC
   crypto/openssl_random.cpp
   crypto/sha256.cpp
   mysql/mysql_client.cpp
-  mysql/mysql_error_mapper.cpp)
+  mysql/mysql_error_mapper.cpp
+  migration/migration_scanner.cpp
+  migration/migration_runner.cpp
+  migration/mysql_migration_store.cpp)
 
 # Consumers include "platform/config/app_config.h", "platform/logging/logger.h",
 # and so on, with backend/ as the include root.
