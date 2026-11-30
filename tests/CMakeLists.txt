@@ -104,5 +104,8 @@ set_tests_properties(redis_cache_integration_test PROPERTIES LABELS "integration
 imagenote_add_unit_test(local_file_storage_test unit/storage/local_file_storage_test.cpp)
 target_link_libraries(local_file_storage_test PRIVATE imagenote_platform)
 
+imagenote_add_unit_test(server_config_test unit/app/server_config_test.cpp)
+target_link_libraries(server_config_test PRIVATE imagenote_app)
+
 imagenote_add_unit_test(task_executor_test unit/executor/task_executor_test.cpp)
 target_link_libraries(task_executor_test PRIVATE imagenote_platform)

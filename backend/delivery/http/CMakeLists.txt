@@ -14,6 +14,7 @@ target_link_libraries(imagenote_gateway_proto
 
 add_library(imagenote_delivery_http STATIC
   gateway_core.cpp
+  gateway_service.cpp
   handlers/health_handler.cpp
   http_status.cpp
   json_object.cpp
