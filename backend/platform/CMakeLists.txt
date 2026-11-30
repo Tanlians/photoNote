@@ -1,5 +1,6 @@
 add_library(imagenote_platform STATIC
   config/config_loader.cpp
+  executor/task_executor.cpp
   logging/logger.cpp
   logging/redaction.cpp
   time/system_clock.cpp

@@ -43,3 +43,6 @@ target_link_libraries(logger_test PRIVATE imagenote_platform)
 
 imagenote_add_unit_test(platform_primitives_test unit/platform/primitives_test.cpp)
 target_link_libraries(platform_primitives_test PRIVATE imagenote_platform)
+
+imagenote_add_unit_test(task_executor_test unit/executor/task_executor_test.cpp)
+target_link_libraries(task_executor_test PRIVATE imagenote_platform)
