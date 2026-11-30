@@ -10,7 +10,8 @@ add_library(imagenote_platform STATIC
   mysql/mysql_error_mapper.cpp
   migration/migration_scanner.cpp
   migration/migration_runner.cpp
-  migration/mysql_migration_store.cpp)
+  migration/mysql_migration_store.cpp
+  redis/redis_cache.cpp)
 
 # Consumers include "platform/config/app_config.h", "platform/logging/logger.h",
 # and so on, with backend/ as the include root.

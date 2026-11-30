@@ -94,5 +94,12 @@ target_compile_definitions(migration_store_integration_test
     IMAGENOTE_MIGRATIONS_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures/migrations")
 set_tests_properties(migration_store_integration_test PROPERTIES LABELS "integration;mysql")
 
+imagenote_add_unit_test(redis_key_test unit/redis/redis_key_test.cpp)
+target_link_libraries(redis_key_test PRIVATE imagenote_platform)
+
+imagenote_add_integration_test(redis_cache_integration_test
+  integration/redis/redis_cache_integration_test.cpp)
+set_tests_properties(redis_cache_integration_test PROPERTIES LABELS "integration;redis")
+
 imagenote_add_unit_test(task_executor_test unit/executor/task_executor_test.cpp)
 target_link_libraries(task_executor_test PRIVATE imagenote_platform)
