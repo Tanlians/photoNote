@@ -17,6 +17,21 @@ function(imagenote_add_unit_test name)
   set_tests_properties("${name}" PROPERTIES LABELS "unit")
 endfunction()
 
+function(imagenote_add_integration_test name)
+  add_executable("${name}" ${ARGN})
+  target_link_libraries("${name}"
+    PRIVATE
+      imagenote_platform
+      GTest::gtest_main
+      GTest::gtest
+      Threads::Threads)
+  target_include_directories("${name}" PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+  imagenote_enable_warnings("${name}")
+
+  add_test(NAME "${name}" COMMAND "${name}")
+  set_tests_properties("${name}" PROPERTIES LABELS "integration")
+endfunction()
+
 add_executable(build_smoke_test unit/smoke/build_smoke_test.cpp)
 target_link_libraries(build_smoke_test
   PRIVATE
@@ -58,6 +73,13 @@ target_link_libraries(gateway_core_test PRIVATE imagenote_delivery_http)
 
 imagenote_add_unit_test(health_handler_test unit/delivery/health_handler_test.cpp)
 target_link_libraries(health_handler_test PRIVATE imagenote_delivery_http)
+
+imagenote_add_unit_test(mysql_error_mapper_test unit/mysql/mysql_error_mapper_test.cpp)
+target_link_libraries(mysql_error_mapper_test PRIVATE imagenote_platform)
+
+imagenote_add_integration_test(mysql_client_integration_test
+  integration/mysql/mysql_client_integration_test.cpp)
+set_tests_properties(mysql_client_integration_test PROPERTIES LABELS "integration;mysql")
 
 imagenote_add_unit_test(task_executor_test unit/executor/task_executor_test.cpp)
 target_link_libraries(task_executor_test PRIVATE imagenote_platform)

@@ -5,7 +5,9 @@ add_library(imagenote_platform STATIC
   logging/redaction.cpp
   time/system_clock.cpp
   crypto/openssl_random.cpp
-  crypto/sha256.cpp)
+  crypto/sha256.cpp
+  mysql/mysql_client.cpp
+  mysql/mysql_error_mapper.cpp)
 
 # Consumers include "platform/config/app_config.h", "platform/logging/logger.h",
 # and so on, with backend/ as the include root.
@@ -18,6 +20,7 @@ target_link_libraries(imagenote_platform
     imagenote_shared
   PRIVATE
     OpenSSL::Crypto
-    Threads::Threads)
+    Threads::Threads
+    brpc::brpc)
 
 imagenote_enable_warnings(imagenote_platform)
