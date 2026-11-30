@@ -1,0 +1,27 @@
+# Third-party sources and local dependency prefix (not part of this repo)
+/brpc-1.18.0/
+/brpc-1.18.0.tar.gz
+/.deps/
+/.worktrees/
+
+# Build outputs
+/build/
+**/build/
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json
+
+# Local runtime data and secrets
+/var/
+/uploads/
+.env
+*.log
+
+# Planning bundles and archives
+*_bundle.zip
+*.tar.gz
+
+# Editor/OS noise
+*.swp
+*.swo
+.DS_Store

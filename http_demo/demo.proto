@@ -1,0 +1,11 @@
+syntax="proto2";
+package httpdemo;
+
+option cc_generic_services = true;
+
+message HttpRequest {};
+message HttpResponse {};
+
+service FrontendService {
+  rpc default_method(HttpRequest) returns (HttpResponse);
+};

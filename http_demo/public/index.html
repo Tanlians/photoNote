@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>bRPC HTTP Demo</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080b16;
+      --card: rgba(18, 24, 43, 0.82);
+      --line: rgba(148, 163, 184, 0.18);
+      --text: #e5e7eb;
+      --muted: #94a3b8;
+      --accent: #67e8f9;
+      --accent-2: #818cf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 18% 12%, rgba(129, 140, 248, 0.22), transparent 30rem),
+        radial-gradient(circle at 82% 82%, rgba(103, 232, 249, 0.14), transparent 28rem),
+        var(--bg);
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: linear-gradient(to bottom, black, transparent 85%);
+    }
+    .shell { width: min(760px, 100%); position: relative; }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      background: rgba(15, 23, 42, 0.6);
+      font-size: 13px;
+      letter-spacing: 0.02em;
+    }
+    .dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 12px #34d399;
+    }
+    h1 {
+      margin: 20px 0 12px;
+      font-size: clamp(34px, 6vw, 58px);
+      line-height: 1.02;
+      letter-spacing: -0.045em;
+      background: linear-gradient(110deg, #fff 18%, var(--accent) 55%, var(--accent-2));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .lede {
+      margin: 0 0 28px;
+      max-width: 620px;
+      color: var(--muted);
+      line-height: 1.7;
+      font-size: 16px;
+    }
+    .card {
+      padding: 26px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: var(--card);
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(18px);
+    }
+    label { display: block; margin-bottom: 10px; color: var(--muted); font-size: 13px; }
+    .row { display: flex; gap: 12px; }
+    input {
+      flex: 1;
+      min-width: 0;
+      padding: 13px 15px;
+      color: var(--text);
+      background: rgba(2, 6, 23, 0.62);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      outline: none;
+      font: inherit;
+      transition: border-color 160ms ease, box-shadow 160ms ease;
+    }
+    input:focus {
+      border-color: rgba(103, 232, 249, 0.65);
+      box-shadow: 0 0 0 4px rgba(103, 232, 249, 0.1);
+    }
+    button {
+      padding: 13px 20px;
+      border: 0;
+      border-radius: 12px;
+      color: #061018;
+      background: linear-gradient(120deg, var(--accent), #a5b4fc);
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 160ms ease, filter 160ms ease;
+    }
+    button:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    button:active { transform: translateY(0); }
+    button:disabled { opacity: 0.55; cursor: wait; }
+    .result {
+      margin-top: 20px;
+      padding: 16px;
+      min-height: 82px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgba(2, 6, 23, 0.52);
+    }
+    .result-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    #status.ok { color: #6ee7b7; }
+    #status.err { color: #fca5a5; }
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font: 13px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: #cbd5e1;
+    }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-top: 18px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .links a { color: var(--accent); text-decoration: none; }
+    .links a:hover { text-decoration: underline; }
+    footer { margin-top: 18px; color: #64748b; font-size: 12px; text-align: center; }
+    @media (max-width: 560px) {
+      .row { flex-direction: column; }
+      button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <div class="badge"><span class="dot"></span> brpc 1.18.0 · HTTP server demo</div>
+    <h1>bRPC HTTP Demo</h1>
+    <p class="lede">
+      这个页面由 C++ brpc 服务从 <code>public/</code> 目录直接提供。
+      点击按钮会调用后端接口，验证静态页面和 HTTP API 都已正常工作。
+    </p>
+
+    <section class="card">
+      <label for="name">你的名字</label>
+      <div class="row">
+        <input id="name" value="Alice" maxlength="80" autocomplete="off" placeholder="输入名字">
+        <button id="send" type="button">调用 /api/hello</button>
+      </div>
+
+      <div class="result">
+        <div class="result-head">
+          <span>Response</span>
+          <span id="status">等待请求</span>
+        </div>
+        <pre id="output">点击按钮后，这里会显示 brpc 后端返回的 JSON。</pre>
+      </div>
+
+      <div class="links">
+        <a href="/api/hello?name=brpc" target="_blank" rel="noreferrer">直接访问 API</a>
+        <span>服务端入口：<code>/</code></span>
+      </div>
+    </section>
+
+    <footer>静态文件目录可通过 <code>--root</code> 指定，端口可通过 <code>--port</code> 指定。</footer>
+  </main>
+
+  <script>
+    const nameInput = document.getElementById('name');
+    const button = document.getElementById('send');
+    const output = document.getElementById('output');
+    const status = document.getElementById('status');
+
+    async function callApi() {
+      const name = nameInput.value.trim() || 'World';
+      button.disabled = true;
+      status.className = '';
+      status.textContent = '请求中…';
+      output.textContent = '正在调用 /api/hello …';
+
+      try {
+        const response = await fetch('/api/hello?name=' + encodeURIComponent(name), {
+          headers: { 'Accept': 'application/json' }
+        });
+        if (!response.ok) {
+          throw new Error('HTTP ' + response.status + ' ' + response.statusText);
+        }
+        const data = await response.json();
+        output.textContent = JSON.stringify(data, null, 2);
+        status.className = 'ok';
+        status.textContent = '成功';
+      } catch (error) {
+        output.textContent = String(error);
+        status.className = 'err';
+        status.textContent = '失败';
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    button.addEventListener('click', callApi);
+    nameInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') callApi();
+    });
+  </script>
+</body>
+</html>
