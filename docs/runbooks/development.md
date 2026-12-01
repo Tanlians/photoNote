@@ -3,7 +3,7 @@
 ## Build and unit tests
 
 ```bash
-cd /home/land/lllttt/bbrpc
+cd /home/land/lllttt/imagenote_phase1
 source ./env.sh
 ./scripts/build.sh
 ./scripts/test_unit.sh
@@ -46,7 +46,7 @@ The Phase 1 environment uses MySQL extracted under `.deps` (no sudo) with data
 under `.deps/mysql-data`. Start it with:
 
 ```bash
-cd /home/land/lllttt/bbrpc
+cd /home/land/lllttt/imagenote_phase1
 DATADIR="$PWD/.deps/mysql-data"
 LD_LIBRARY_PATH="$PWD/.deps/prefix/lib" .deps/root/usr/sbin/mysqld \
   --no-defaults --daemonize --user=land \

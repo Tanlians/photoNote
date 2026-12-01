@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Source this file before building or running brpc tools/examples:
-#   source /home/land/lllttt/bbrpc/env.sh
+#   source /home/land/lllttt/imagenote_phase1/env.sh
 #
 # Dependencies are installed under .deps/prefix (user-local, no sudo needed).
 

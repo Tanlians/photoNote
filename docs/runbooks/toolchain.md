@@ -25,7 +25,7 @@ Verified on 2026-11-30.
 `PKG_CONFIG_PATH`, `PATH`, and `LD_LIBRARY_PATH`. Always:
 
 ```bash
-cd /home/land/lllttt/bbrpc
+cd /home/land/lllttt/imagenote_phase1
 source ./env.sh
 ```
 

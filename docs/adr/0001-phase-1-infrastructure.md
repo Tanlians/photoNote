@@ -7,7 +7,7 @@
 
 ## Decisions
 
-1. **Repository root**: `/home/land/lllttt/bbrpc` is the repository root, with
+1. **Repository root**: `/home/land/lllttt/imagenote_phase1` is the repository root, with
    `CLAUDE.md`/`CLAUDE_CODE_PLAN.md` at the root. `http_demo/` stays as an
    independent reference and is not part of the root CMake build.
 2. **No pre-existing starter**: Phase 1 is a new layered skeleton. The audit's

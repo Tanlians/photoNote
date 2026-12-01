@@ -1,7 +1,7 @@
 # PROJECT_AUDIT.md — ImageNote Phase 0 仓库审计报告
 
 - 审计日期：2026-11-30
-- 审计范围：`/home/land/lllttt/bbrpc/` 及其子目录（实际代码、构建环境、依赖、文档）
+- 审计范围：`/home/land/lllttt/imagenote_phase1/` 及其子目录（实际代码、构建环境、依赖、文档）
 - 审计依据：`CLAUDE.md`、`CLAUDE_CODE_PLAN.md`、`START_HERE_CLAUDE_CODE.md`
 - 审计性质：只读审计。未修改、删除或重构任何现有源码/脚本/配置；唯一新增文件为本报告。构建验证在 `/tmp` 下独立目录完成，未改动 `http_demo/build/`。
 
@@ -26,7 +26,7 @@
 
 实际执行的检查：
 
-- 递归列出 `/home/land/lllttt/bbrpc/` 目录（排除 brpc 源码内部细节、`.deps` 解包内容）。
+- 递归列出 `/home/land/lllttt/imagenote_phase1/` 目录（排除 brpc 源码内部细节、`.deps` 解包内容）。
 - 阅读全部非第三方项目文件：`http_demo/server.cpp`、`demo.proto`、`CMakeLists.txt`、`build.sh`、`run.sh`、`test_smoke.sh`、`README.md`、`public/index.html`、`env.sh`、`build_brpc.sh`、`README_build.md`、`docs/superpowers/*`。
 - 搜索 `imagenote`、`business.proto`、`composition_root`、`package.json`、`*.vue`、`vite.config.*`、`*.sql`、`migration`、`nginx`、`*.service`、`gtest` 等关键字。
 - 检查 `git status` / `git log`。
@@ -51,7 +51,7 @@
 ### 2.1 目录清单（非第三方文件）
 
 ```text
-/home/land/lllttt/bbrpc/
+/home/land/lllttt/imagenote_phase1/
 ├── brpc-1.18.0/                      # 第三方 brpc 源码（约 1.5 GB，含 build）
 ├── brpc-1.18.0.tar.gz                # 26 MB 第三方源码包
 ├── .deps/                            # 用户本地依赖（30 MB，从 Ubuntu deb 解包）
@@ -96,8 +96,8 @@
 
 当前存在两个“根”：
 
-- **代码与构建环境的实际根**：`/home/land/lllttt/bbrpc/`（`env.sh`、brpc 源码、`.deps`、`http_demo` 都在这里）。
-- **Claude Code 当前工作目录**：`/home/land/lllttt/bbrpc/imagenote_claude_code_plan/`（只有规划文档）。
+- **代码与构建环境的实际根**：`/home/land/lllttt/imagenote_phase1/`（`env.sh`、brpc 源码、`.deps`、`http_demo` 都在这里）。
+- **Claude Code 当前工作目录**：`/home/land/lllttt/imagenote_phase1/imagenote_claude_code_plan/`（只有规划文档）。
 
 `CLAUDE_CODE_PLAN.md` 第 4 节要求仓库根目录包含 `CLAUDE.md`、`CMakeLists.txt`、`backend/`、`frontend/` 等。目前 `CLAUDE.md` 在子目录中；如果用户在父目录打开 Claude Code，它不会自动加载这份项目指令。进入 Phase 1 前必须明确：把 `bbrpc/` 作为仓库根（推荐，改动最小），还是在旁边新建独立 `imagenote/` 仓库并把构建环境指向父目录。**本审计不擅自移动文件。**
 
@@ -487,7 +487,7 @@ main() ──> FrontendServiceImpl (brpc) ──> realpath/stat/ifstream (文件
 
 #### Phase 0.5 — 工程基线（新增，建议 1–2 天）
 
-1. **确定仓库根**（推荐 `/home/land/lllttt/bbrpc/` 作为根，或新建 `imagenote/`；见 12.1）。
+1. **确定仓库根**（推荐 `/home/land/lllttt/imagenote_phase1/` 作为根，或新建 `imagenote/`；见 12.1）。
 2. `git init`；编写 `.gitignore`，至少排除：
    - `brpc-1.18.0/`、`brpc-1.18.0.tar.gz`
    - `.deps/`
@@ -588,8 +588,8 @@ Phase 0.5 基线
 
 ### 12.1 仓库根目录与迁移方式
 
-- **方案 A（推荐，改动最小）**：以 `/home/land/lllttt/bbrpc/` 为仓库根，`git init`；把 `CLAUDE.md`、`CLAUDE_CODE_PLAN.md` 复制/移动到根；`.gitignore` 排除 brpc 源码/build 和 `.deps`；新业务目录与 `http_demo/` 同级。
-- **方案 B**：新建 `/home/land/lllttt/bbrpc/imagenote/` 作为独立仓库根，规划文档移入；`env.sh`/brpc/.deps 留在父目录，通过环境变量或 `CMakeLists` 路径引用。
+- **方案 A（推荐，改动最小）**：以 `/home/land/lllttt/imagenote_phase1/` 为仓库根，`git init`；把 `CLAUDE.md`、`CLAUDE_CODE_PLAN.md` 复制/移动到根；`.gitignore` 排除 brpc 源码/build 和 `.deps`；新业务目录与 `http_demo/` 同级。
+- **方案 B**：新建 `/home/land/lllttt/imagenote_phase1/imagenote/` 作为独立仓库根，规划文档移入；`env.sh`/brpc/.deps 留在父目录，通过环境变量或 `CMakeLists` 路径引用。
 - **方案 C**：把当前 `imagenote_claude_code_plan/` 作为根，把代码放进来；需要把 `http_demo`、`env.sh`、构建环境全部迁入或重新指向。
 
 请确认 A/B/C（或给出其他根路径）。**未确认前不移动任何文件。**
@@ -664,7 +664,7 @@ git status            # fatal: not a git repository
 git log --oneline     # fatal: not a git repository
 
 # 2) 干净构建（两次，均在 /tmp，未改动现有 build）
-source /home/land/lllttt/bbrpc/env.sh
+source /home/land/lllttt/imagenote_phase1/env.sh
 cmake -S http_demo -B /tmp/imagenote_audit_build -G Ninja \
       -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build /tmp/imagenote_audit_build -j"$(nproc)"
@@ -704,7 +704,7 @@ node --version && npm --version    # v24.14.1 / 11.11.0
 
 ## 附录 B：审计期间的新增/临时产物
 
-- 新增：`/home/land/lllttt/bbrpc/imagenote_claude_code_plan/PROJECT_AUDIT.md`（本报告）。
+- 新增：`/home/land/lllttt/imagenote_phase1/imagenote_claude_code_plan/PROJECT_AUDIT.md`（本报告）。
 - 临时构建目录：`/tmp/imagenote_audit_build/`、`/tmp/audit_build2/`（不在仓库内，可删除）。
 - 临时日志/对象：`/tmp/audit_build.log`、`/tmp/server17.log`、`/tmp/server17.o` 等。
 - 未修改任何现有源码、脚本、配置、`http_demo/build/` 产物或 `public/` 内容；smoke 测试写入的 `public/__smoke_test.txt` 已由脚本清理（当前 `public/` 仅 `index.html`）。

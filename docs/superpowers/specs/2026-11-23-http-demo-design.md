@@ -2,7 +2,7 @@
 
 ## 目标
 
-在 `/home/land/lllttt/bbrpc/http_demo/` 创建一个独立、可直接构建运行的 brpc HTTP 服务，
+在 `/home/land/lllttt/imagenote_phase1/http_demo/` 创建一个独立、可直接构建运行的 brpc HTTP 服务，
 用于展示 `public/` 目录下的 HTML 前端页面，并提供一个简单的 JSON API 演示前后端交互。
 
 ## 范围
@@ -88,7 +88,7 @@ brpc 内置首页占用。`default_method` 内部根据请求路径分发：
 构建：
 
 ```bash
-cd /home/land/lllttt/bbrpc
+cd /home/land/lllttt/imagenote_phase1
 source env.sh
 cd http_demo
 ./build.sh

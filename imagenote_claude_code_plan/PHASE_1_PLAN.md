@@ -16,7 +16,7 @@
 
 ### 0.1 默认假设
 
-1. **仓库根目录采用审计报告 12.1 的方案 A**：`/home/land/lllttt/bbrpc/` 为 Git 仓库根，`http_demo/` 保留为参考示例，新代码与 `http_demo/` 同级。本文所有路径均相对该根目录。
+1. **仓库根目录采用审计报告 12.1 的方案 A**：`/home/land/lllttt/imagenote_phase1/` 为 Git 仓库根，`http_demo/` 保留为参考示例，新代码与 `http_demo/` 同级。本文所有路径均相对该根目录。
    - 若用户选择方案 B（新建 `imagenote/`）或方案 C（当前规划目录为根），任务内容不变，仅需整体替换路径前缀。
 2. **Phase 1 包含一个“Phase 1.0 工程基线”**：Git、`.gitignore`、C++17、CTest/GoogleTest、clang-format、根 CMake。审计已确认这些目前缺失；不先补齐，Phase 1 无法满足“可测试、可验收”。
 3. **本阶段不实现任何业务功能**：不建 Identity/Media/Note/Interaction 模块，不建 7 张业务表，不实现上传/登录/笔记/评论/点赞 API，不引入 Vue、Nginx、S3、消息队列、微服务。
@@ -79,7 +79,7 @@
 
 | ID | 决策 | 推荐 | 影响 | 阻塞任务 |
 |---|---|---|---|---|
-| D1 | 仓库根 | **方案 A：`/home/land/lllttt/bbrpc/`** | 所有路径前缀；Git 初始化位置；CLAUDE.md 放置位置 | T1 |
+| D1 | 仓库根 | **方案 A：`/home/land/lllttt/imagenote_phase1/`** | 所有路径前缀；Git 初始化位置；CLAUDE.md 放置位置 | T1 |
 | D2 | MySQL Server 运行方式 | 用户提供 sudo 安装 **MySQL 8.0.46**，或用户态解包并运行，或提供远程实例；**必须可创建测试库/用户** | MySQL 集成测试、迁移验收、Phase 2 前置 | T6.4、T7.5、T11 |
 | D3 | GoogleTest 获取 | **用户态解包 `libgtest-dev` 1.11（已验证可下载，含预编译静态库）** | 单元测试/CTest | T1 |
 | D4 | clang-format 获取 | 用户态解包 `clang-format-14` + `libclang-cpp14` + `libllvm14`（需用户批准约 100MB 安装量），或用户提供 sudo 安装 | 格式检查；不阻塞功能 | T1、T11 |
@@ -96,7 +96,7 @@
 
 ## 3. 目录与文件清单
 
-以下路径均相对仓库根（默认 `/home/land/lllttt/bbrpc/`）。
+以下路径均相对仓库根（默认 `/home/land/lllttt/imagenote_phase1/`）。
 
 ### 3.1 新增目录树
 
@@ -1014,7 +1014,7 @@ curl -fsS "http://127.0.0.1:18082/healthz"
 ### 7.4 验收命令与标准
 
 ```bash
-cd /home/land/lllttt/bbrpc
+cd /home/land/lllttt/imagenote_phase1
 source ./env.sh
 
 # 1. 干净构建
@@ -1355,7 +1355,7 @@ T0 决策/ADR
 
 1. **是否接受本计划的范围与任务顺序**（T0–T11，含 Phase 1.0 基线）。
 2. **D1–D10 决策**，至少确认：
-   - 仓库根（推荐 `/home/land/lllttt/bbrpc/`）；
+   - 仓库根（推荐 `/home/land/lllttt/imagenote_phase1/`）；
    - MySQL Server 方式与版本（推荐 8.0.46；无 sudo/Docker，需要你提供方案）；
    - GTest 用户态解包、clang-format 用户态解包（或 sudo 安装）；
    - 同意使用 brpc 内置 MySQL/Redis 客户端与内置 RapidJSON；

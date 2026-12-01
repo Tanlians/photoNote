@@ -26,7 +26,7 @@ No Identity/Media/Note/Interaction business modules, business tables, `/api/v1` 
 
 ## 2. Verification actually run
 
-Commands were run from `/home/land/lllttt/bbrpc` with `env.sh` sourced; MySQL tests also sourced `.deps/mysql-data/test.env`.
+Commands were run from `/home/land/lllttt/imagenote_phase1` with `env.sh` sourced; MySQL tests also sourced `.deps/mysql-data/test.env`.
 
 | Check | Command | Actual result |
 |---|---|---|

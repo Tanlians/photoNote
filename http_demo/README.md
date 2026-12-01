@@ -8,7 +8,7 @@
 ## 构建与运行
 
 ```bash
-cd /home/land/lllttt/bbrpc
+cd /home/land/lllttt/imagenote_phase1
 source env.sh
 cd http_demo
 ./build.sh
