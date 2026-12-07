@@ -25,6 +25,8 @@ HttpMethod MethodFromBrpc(brpc::HttpMethod method) {
       return HttpMethod::kPost;
     case brpc::HTTP_METHOD_PUT:
       return HttpMethod::kPut;
+    case brpc::HTTP_METHOD_PATCH:
+      return HttpMethod::kPatch;
     case brpc::HTTP_METHOD_OPTIONS:
       return HttpMethod::kOptions;
     default:
@@ -55,10 +57,16 @@ void GatewayService::default_method(google::protobuf::RpcController* controller_
   request.method = MethodFromBrpc(http_request.method());
   request.path = http_request.uri().path();
   request.query = http_request.uri().query();
+  request.body = controller->request_attachment().to_string();
   for (auto it = http_request.HeaderBegin(); it != http_request.HeaderEnd(); ++it) {
     request.headers[Lowercase(it->first)] = it->second;
   }
-  request.client_ip = butil::endpoint2str(controller->remote_side()).c_str();
+  // brpc stores Content-Type separately from the normal header map, so it is
+  // not visited by HeaderBegin()/HeaderEnd().
+  if (!http_request.content_type().empty()) {
+    request.headers["content-type"] = http_request.content_type();
+  }
+  request.client_ip = butil::ip2str(controller->remote_side().ip).c_str();
 
   const HttpResponse response = core_.Handle(std::move(request));
 

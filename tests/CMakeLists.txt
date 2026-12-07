@@ -68,6 +68,15 @@ target_link_libraries(http_status_test PRIVATE imagenote_delivery_http)
 imagenote_add_unit_test(json_response_test unit/delivery/json_response_test.cpp)
 target_link_libraries(json_response_test PRIVATE imagenote_delivery_http)
 
+imagenote_add_unit_test(json_reader_test unit/delivery/json_reader_test.cpp)
+target_link_libraries(json_reader_test PRIVATE imagenote_delivery_http)
+
+imagenote_add_unit_test(multipart_test unit/delivery/multipart_test.cpp)
+target_link_libraries(multipart_test PRIVATE imagenote_delivery_http)
+
+imagenote_add_unit_test(query_string_test unit/delivery/query_string_test.cpp)
+target_link_libraries(query_string_test PRIVATE imagenote_delivery_http)
+
 imagenote_add_unit_test(gateway_core_test unit/delivery/gateway_core_test.cpp)
 target_link_libraries(gateway_core_test PRIVATE imagenote_delivery_http)
 
@@ -109,3 +118,84 @@ target_link_libraries(server_config_test PRIVATE imagenote_app)
 
 imagenote_add_unit_test(task_executor_test unit/executor/task_executor_test.cpp)
 target_link_libraries(task_executor_test PRIVATE imagenote_platform)
+
+imagenote_add_unit_test(identity_domain_test unit/identity/identity_domain_test.cpp)
+target_link_libraries(identity_domain_test PRIVATE imagenote_identity_domain)
+
+imagenote_add_unit_test(identity_application_test unit/identity/identity_application_test.cpp)
+target_link_libraries(identity_application_test PRIVATE imagenote_identity_application)
+
+imagenote_add_unit_test(identity_infrastructure_test unit/identity/identity_infrastructure_test.cpp)
+target_link_libraries(identity_infrastructure_test
+  PRIVATE
+    imagenote_identity_config
+    imagenote_identity_infrastructure
+    imagenote_platform)
+
+imagenote_add_integration_test(identity_repository_integration_test
+  integration/mysql/identity_repository_integration_test.cpp)
+target_link_libraries(identity_repository_integration_test
+  PRIVATE
+    imagenote_identity_infrastructure
+    imagenote_platform)
+target_compile_definitions(identity_repository_integration_test
+  PRIVATE
+    IMAGENOTE_MIGRATIONS_DIR="${CMAKE_SOURCE_DIR}/migrations")
+set_tests_properties(identity_repository_integration_test
+  PROPERTIES LABELS "integration;mysql")
+
+imagenote_add_unit_test(media_domain_test unit/media/media_domain_test.cpp)
+target_link_libraries(media_domain_test PRIVATE imagenote_media_domain)
+
+imagenote_add_unit_test(media_application_test unit/media/media_application_test.cpp)
+target_link_libraries(media_application_test PRIVATE imagenote_media_application)
+
+imagenote_add_unit_test(note_domain_test unit/note/note_domain_test.cpp)
+target_link_libraries(note_domain_test PRIVATE imagenote_note_domain)
+
+imagenote_add_unit_test(note_application_test unit/note/note_application_test.cpp)
+target_link_libraries(note_application_test PRIVATE imagenote_note_application)
+
+imagenote_add_unit_test(interaction_domain_test unit/interaction/interaction_domain_test.cpp)
+target_link_libraries(interaction_domain_test PRIVATE imagenote_interaction_domain)
+
+imagenote_add_unit_test(interaction_application_test
+  unit/interaction/interaction_application_test.cpp)
+target_link_libraries(interaction_application_test PRIVATE imagenote_interaction_application)
+
+imagenote_add_integration_test(media_repository_integration_test
+  integration/mysql/media_repository_integration_test.cpp)
+target_link_libraries(media_repository_integration_test
+  PRIVATE
+    imagenote_media_infrastructure
+    imagenote_platform)
+target_compile_definitions(media_repository_integration_test
+  PRIVATE
+    IMAGENOTE_MIGRATIONS_DIR="${CMAKE_SOURCE_DIR}/migrations")
+set_tests_properties(media_repository_integration_test
+  PROPERTIES LABELS "integration;mysql")
+
+imagenote_add_integration_test(note_repository_integration_test
+  integration/mysql/note_repository_integration_test.cpp)
+target_link_libraries(note_repository_integration_test
+  PRIVATE
+    imagenote_media_infrastructure
+    imagenote_note_infrastructure
+    imagenote_platform)
+target_compile_definitions(note_repository_integration_test
+  PRIVATE
+    IMAGENOTE_MIGRATIONS_DIR="${CMAKE_SOURCE_DIR}/migrations")
+set_tests_properties(note_repository_integration_test
+  PROPERTIES LABELS "integration;mysql")
+
+imagenote_add_integration_test(interaction_repository_integration_test
+  integration/mysql/interaction_repository_integration_test.cpp)
+target_link_libraries(interaction_repository_integration_test
+  PRIVATE
+    imagenote_interaction_infrastructure
+    imagenote_platform)
+target_compile_definitions(interaction_repository_integration_test
+  PRIVATE
+    IMAGENOTE_MIGRATIONS_DIR="${CMAKE_SOURCE_DIR}/migrations")
+set_tests_properties(interaction_repository_integration_test
+  PROPERTIES LABELS "integration;mysql")

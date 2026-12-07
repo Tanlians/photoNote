@@ -18,7 +18,10 @@ add_library(imagenote_delivery_http STATIC
   handlers/health_handler.cpp
   http_status.cpp
   json_object.cpp
+  json_reader.cpp
   json_response.cpp
+  multipart.cpp
+  query_string.cpp
   router.cpp)
 
 target_include_directories(imagenote_delivery_http

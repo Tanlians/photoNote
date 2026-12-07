@@ -1,0 +1,13 @@
+# Identity module configuration (Phase 2).
+# Copy to config/identity.conf and adjust. If the file is absent, the server
+# uses the defaults in IdentityConfig.
+
+session.ttl_seconds=604800
+
+# PBKDF2-HMAC-SHA256 cost. Higher values increase login/register CPU cost.
+password.iterations=120000
+password.hash_workers=2
+password.queue_capacity=64
+
+# Random token entropy in bytes (32 bytes = 256 bits).
+token.bytes=32

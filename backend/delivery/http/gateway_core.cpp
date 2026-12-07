@@ -37,8 +37,12 @@ Error RequestError(ErrorCode code, std::string message, std::string_view request
 }  // namespace
 
 GatewayCore::GatewayCore(const Router& router, RequestIdGenerator& request_ids, ILogger& logger,
-                         IClock& clock)
-    : router_(router), request_ids_(request_ids), logger_(logger), clock_(clock) {
+                         IClock& clock, AuthMiddleware auth_middleware)
+    : router_(router),
+      request_ids_(request_ids),
+      logger_(logger),
+      clock_(clock),
+      auth_middleware_(std::move(auth_middleware)) {
 }
 
 HttpResponse GatewayCore::Handle(HttpRequestContext request) {
@@ -58,7 +62,19 @@ HttpResponse GatewayCore::Handle(HttpRequestContext request) {
   try {
     const RouteMatch match = router_.Match(request.method, request.path);
     if (match.kind == RouteMatch::Kind::kFound) {
-      const Status status = match.handler(request, response);
+      request.path_params = match.params;
+      Status status = Status::Ok();
+      if (match.requires_auth) {
+        if (!auth_middleware_) {
+          status = Status::Err(
+              RequestError(ErrorCode::kInternal, "authentication unavailable", request.request_id));
+        } else {
+          status = auth_middleware_(request);
+        }
+      }
+      if (status.ok()) {
+        status = match.handler(request, response);
+      }
       if (!status.ok()) {
         response = MakeErrorResponse(status.error(), request.request_id);
       }

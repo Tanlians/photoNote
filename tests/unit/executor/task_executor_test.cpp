@@ -87,6 +87,36 @@ TEST(TaskExecutorTest, SubmittedTasksExecute) {
   EXPECT_EQ(stats.completed, static_cast<std::uint64_t>(kTaskCount));
 }
 
+TEST(TaskExecutorTest, RunAndWaitExecutesBeforeReturning) {
+  TaskExecutor executor(1, 4);
+  int value = 0;
+  EXPECT_TRUE(executor.RunAndWait([&value] { value = 42; }));
+  EXPECT_EQ(value, 42);
+
+  EXPECT_TRUE(executor.RunAndWait([] { throw std::runtime_error("ignored"); }));
+  EXPECT_EQ(executor.GetStats().completed, 2u);
+  executor.Shutdown();
+}
+
+TEST(TaskExecutorTest, RunAndWaitRejectsWhenQueueIsFull) {
+  TaskExecutor executor(1, 1);
+  std::promise<void> running;
+  std::future<void> running_future = running.get_future();
+  std::promise<void> release;
+  std::shared_future<void> release_future = release.get_future().share();
+
+  EXPECT_TRUE(executor.Submit([&running, release_future] {
+    running.set_value();
+    release_future.wait_for(kTimeout);
+  }));
+  ASSERT_EQ(running_future.wait_for(kTimeout), std::future_status::ready);
+  EXPECT_TRUE(executor.Submit([] {}));
+
+  EXPECT_FALSE(executor.RunAndWait([] {}));
+  release.set_value();
+  executor.Shutdown();
+}
+
 TEST(TaskExecutorTest, ConcurrencyIsBoundedByWorkerCount) {
   constexpr std::size_t kWorkers = 2;
   constexpr int kTaskCount = 6;

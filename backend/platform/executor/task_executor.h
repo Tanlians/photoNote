@@ -37,6 +37,12 @@ class TaskExecutor final {
   // task if the executor is stopped or the bounded queue is full.
   bool Submit(std::function<void()> task);
 
+  // Runs task on this executor and waits for completion. When called from a
+  // bthread the wait yields the underlying pthread; from a normal thread it
+  // blocks that thread. Returns false if the executor is stopped or its queue
+  // is full. Must not be called from a task running on this executor (deadlock).
+  bool RunAndWait(std::function<void()> task);
+
   // Idempotent. Stops accepting tasks, drains accepted tasks, and joins all
   // workers. Must not be called from a worker task.
   void Shutdown();

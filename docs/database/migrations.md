@@ -16,7 +16,9 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 ```
 
-No business tables (`users`, `notes`, ...) exist yet.
+Phase 2 adds `users` and `user_sessions`; Phase 3 adds `media_objects`;
+Phase 4 adds `notes` and `note_media`; Phase 5 adds `comments` and
+`note_likes`. Never edit an already-applied migration.
 
 ## Files
 
@@ -58,6 +60,6 @@ configuration file or logs.
 - Phase 2: `users`, `user_sessions`.
 - Phase 3: `media_objects`.
 - Phase 4: `notes`, `note_media`.
-- Phase 5: `comments`, `note_likes`.
+- Phase 5: `comments`, `note_likes`; favorites later.
 
 Each phase adds new immutable migration files; do not edit applied ones.

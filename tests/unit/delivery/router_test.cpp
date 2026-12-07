@@ -79,6 +79,23 @@ TEST(RouterTest, LastRegistrationForSameRouteWins) {
   EXPECT_EQ(response.body, "second");
 }
 
+TEST(RouterTest, CarriesAuthRequirement) {
+  Router router;
+  router.Add(HttpMethod::kGet, "/public", OkHandler());
+  router.Add(HttpMethod::kPost, "/private", OkHandler(), RouteOptions{true});
+
+  EXPECT_FALSE(router.Match(HttpMethod::kGet, "/public").requires_auth);
+  EXPECT_TRUE(router.Match(HttpMethod::kPost, "/private").requires_auth);
+}
+
+TEST(RouterTest, LastRegistrationAlsoReplacesAuthRequirement) {
+  Router router;
+  router.Add(HttpMethod::kGet, "/route", OkHandler(), RouteOptions{true});
+  router.Add(HttpMethod::kGet, "/route", OkHandler(), RouteOptions{false});
+
+  EXPECT_FALSE(router.Match(HttpMethod::kGet, "/route").requires_auth);
+}
+
 TEST(RouterTest, ToStringUsesHttpVerbs) {
   EXPECT_EQ(ToString(HttpMethod::kGet), "GET");
   EXPECT_EQ(ToString(HttpMethod::kPost), "POST");

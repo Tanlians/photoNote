@@ -14,6 +14,7 @@ namespace imagenote {
 struct RequestContext {
   std::string request_id;
   std::optional<uint64_t> user_id;
+  std::optional<uint64_t> session_id;
   std::string client_ip;
   std::chrono::system_clock::time_point started_at;
 };

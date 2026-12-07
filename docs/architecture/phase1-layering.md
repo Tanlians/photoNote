@@ -38,6 +38,73 @@ Rules:
 - Infrastructure implements ports; it does not own business rules.
 - `http_demo/` is not a production gateway and must not be extended.
 
+## Phase 2 Identity boundary
+
+Identity is the first business module and follows the same rule:
+
+```text
+backend/modules/identity/domain       -> shared only
+backend/modules/identity/ports        -> domain + shared
+backend/modules/identity/application  -> domain + ports
+backend/modules/identity/infrastructure -> application + platform
+backend/modules/identity/delivery/http  -> application + delivery
+backend/app                             -> composition root only
+```
+
+`delivery/http` supplies request body/JSON parsing and the auth hook; it does
+not query MySQL/Redis or contain Identity business rules. Password hashing runs
+on the bounded hash `TaskExecutor`; the waiting request is suspended with
+`TaskExecutor::RunAndWait` rather than a `std::condition_variable` on a bthread.
+
+## Phase 3 Media boundary
+
+```text
+media/domain       -> shared only
+media/ports        -> domain + shared
+media/application  -> domain + ports
+media/infrastructure -> application + platform (MySQL, LocalFileStorage)
+media/delivery/http  -> application + delivery
+```
+
+The delivery layer parses multipart and maps DTOs only. Storage keys are
+generated in the application; client filenames never become paths. Image
+binaries are written by the platform storage executor and served by Nginx, not
+by bRPC. `PutObjectAndWait`/`DeleteObjectAndWait` bridge the async storage
+callback with bthread-aware waiting.
+
+## Phase 4 Note boundary
+
+```text
+note/domain       -> shared only
+note/ports        -> domain + shared
+note/application  -> domain + ports
+note/infrastructure -> application + platform + Media application query
+note/delivery/http  -> application + delivery
+```
+
+Note does not access Media repositories directly. It validates media IDs via
+`IMediaLookup` implemented by `MediaLookupAdapter` over Media's public
+`GetMediaReference` query. Media deletion asks Note's
+`IMediaReferenceChecker` adapter before touching storage or metadata. Note
+create/update/delete keep note and `note_media` in one MySQL transaction; list
+ordering uses `(created_at, id)` keyset cursors.
+
+## Phase 5 Interaction boundary
+
+```text
+interaction/domain       -> shared only
+interaction/ports        -> domain + shared
+interaction/application  -> domain + ports
+interaction/infrastructure -> application + platform + Note application query
+interaction/delivery/http  -> application + delivery
+```
+
+Interaction checks Note existence through `INoteLookup`, implemented by
+`NoteLookupAdapter` over Note's public `GetNoteReference` query. It never
+accesses Note repositories. Comments and likes are MySQL-authoritative; likes
+use the composite primary key and idempotent insert/delete. Note deletion
+cascades `comments` and `note_likes`.
+
 ## Concurrency
 
 - brpc MySQL and Redis calls use brpc channels; they are bthread-friendly and

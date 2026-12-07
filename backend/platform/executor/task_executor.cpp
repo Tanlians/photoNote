@@ -1,5 +1,7 @@
 #include "platform/executor/task_executor.h"
 
+#include <bthread/countdown_event.h>
+
 #include <stdexcept>
 #include <utility>
 
@@ -50,6 +52,23 @@ bool TaskExecutor::Submit(std::function<void()> task) {
     ++submitted_;
   }
   task_available_.notify_one();
+  return true;
+}
+
+bool TaskExecutor::RunAndWait(std::function<void()> task) {
+  bthread::CountdownEvent done(1);
+  auto wrapper = [&task, &done]() {
+    try {
+      task();
+    } catch (...) {
+      // The caller owns error reporting; RunAndWait only guarantees completion.
+    }
+    done.signal();
+  };
+  if (!Submit(std::move(wrapper))) {
+    return false;
+  }
+  done.wait();
   return true;
 }
 

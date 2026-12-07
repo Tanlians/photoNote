@@ -22,8 +22,40 @@ Default routes:
 
 - `GET /healthz` (liveness, no dependencies)
 - `GET /readyz` (MySQL/Redis probes; 503 when unavailable)
+- `POST /api/v1/user/register`
+- `POST /api/v1/user/login`
+- `POST /api/v1/user/logout` (Bearer)
+- `GET /api/v1/user/me` (Bearer)
+- `GET /api/v1/users/{user_id}`
+- `PATCH /api/v1/user/profile` (Bearer)
+- `POST /api/v1/images/upload` (Bearer, multipart file field `file`)
+- `GET /api/v1/images/{media_id}` (public metadata)
+- `DELETE /api/v1/images/{media_id}` (Bearer, owner)
+- `POST /api/v1/notes` (Bearer; note + ordered media IDs)
+- `GET /api/v1/notes?limit=&cursor=` (public latest list)
+- `GET /api/v1/notes/{note_id}` (public)
+- `PATCH /api/v1/notes/{note_id}` (Bearer, owner)
+- `DELETE /api/v1/notes/{note_id}` (Bearer, owner)
+- `GET /api/v1/users/{user_id}/notes?limit=&cursor=` (public)
+- `GET /api/v1/notes/{note_id}/comments?limit=` (public)
+- `POST /api/v1/notes/{note_id}/comments` (Bearer)
+- `DELETE /api/v1/comments/{comment_id}` (Bearer, author)
+- `GET /api/v1/notes/{note_id}/interactions` (public; like/comment counts)
+- `GET /api/v1/notes/{note_id}/like` (Bearer; caller like state + count)
+- `PUT /api/v1/notes/{note_id}/like` (Bearer, idempotent)
+- `DELETE /api/v1/notes/{note_id}/like` (Bearer, idempotent)
 - main-port `/status` is a normal 404; brpc built-ins live on `internal_port`.
 - `--show_version` prints the version.
+
+Identity settings are loaded from `config/identity.conf` (or
+`--identity_config=...`); if the file is absent the built-in defaults are used.
+See `docs/api/identity.md` and `docs/database/identity-schema.md`.
+
+Media image limit is 10 MiB. The example `server.max_body_size` must be raised
+to cover multipart overhead (currently 12 MiB). Nginx should serve `/uploads/*`
+directly from `storage.root`; see `deploy/nginx/imagenote.conf.example`. Image
+binaries are not streamed by bRPC. See `docs/api/media.md` and
+`docs/database/media-schema.md`.
 
 `Application` owns MySQL/Redis/LocalFileStorage and shuts the storage executor
 down after the brpc server stops. SIGINT/SIGTERM are handled by brpc's
@@ -78,8 +110,10 @@ export IMAGENOTE_MYSQL_PASSWORD='...'
   --migrations_dir=migrations --command=up
 ```
 
-Phase 1 has no business migration files. Unit/integration fixtures live under
-`tests/fixtures/migrations`.
+Phase 2 has `0002_identity_users.up.sql` and `0003_identity_sessions.up.sql`;
+Phase 3 adds `0004_media_objects.up.sql`; Phase 4 adds `notes` and
+`note_media` (`0005`/`0006`); Phase 5 adds `comments` and `note_likes`
+(`0007`/`0008`). Unit/integration fixtures live under `tests/fixtures/migrations`.
 
 ## Smoke and integration
 
@@ -94,6 +128,45 @@ ctest --test-dir build --output-on-failure -L redis
 `smoke_phase1.sh` deliberately points MySQL/Redis at unused ports, so `readyz`
 must be 503 while `healthz` stays 200. To verify readiness with live services,
 use a config with the local 3307/6379 endpoints and expect 200.
+
+With the local MySQL/Redis services running and `.deps/mysql-data/test.env`
+available, run the full Identity and Media API flows:
+
+```bash
+./scripts/smoke_identity.sh
+./scripts/smoke_media.sh
+./scripts/smoke_note.sh
+./scripts/smoke_interaction.sh
+```
+
+## Vue frontend (Phase 6)
+
+The frontend uses Vue 3, TypeScript, Vite, Vue Router and Pinia. It expects the
+bRPC HTTP gateway on `http://127.0.0.1:8080` and proxies `/api` from the Vite
+dev server (port `5173`). See `frontend/README.md` for the full command list.
+
+```bash
+cd frontend
+npm install
+npm run dev          # http://127.0.0.1:5173
+npm run typecheck
+npm test
+npm run build
+```
+
+In development the Vite server also serves uploaded objects from
+`../var/uploads` (override with `IMAGENOTE_UPLOAD_ROOT`). Set
+`storage.public_base_url=http://127.0.0.1:5173/uploads` in the local
+`config/imagenote.conf` so returned image URLs load through that middleware.
+For any deployed environment, point `storage.public_base_url` at the Nginx
+origin and serve `/uploads/*` from `storage.root`; do not route image bytes
+through bRPC. `npm run build` writes `frontend/dist`; the example Nginx config
+expects it at `/srv/imagenote/frontend` and applies SPA history fallback.
+
+Access tokens are kept in `sessionStorage` for Phase 6. This is an explicit
+trade-off: it avoids CSRF-prone ambient cookies but is readable by injected
+scripts, so the frontend never renders untrusted HTML. See
+`docs/adr/0006-frontend-token-storage.md`.
 
 ## Troubleshooting
 

@@ -1,5 +1,6 @@
 add_library(imagenote_platform STATIC
   config/config_loader.cpp
+  config/key_value_file.cpp
   executor/task_executor.cpp
   logging/logger.cpp
   logging/redaction.cpp
@@ -13,7 +14,8 @@ add_library(imagenote_platform STATIC
   migration/mysql_migration_store.cpp
   redis/redis_cache.cpp
   storage/posix_file_system.cpp
-  storage/local_file_storage.cpp)
+  storage/local_file_storage.cpp
+  storage/object_storage_sync.cpp)
 
 # Consumers include "platform/config/app_config.h", "platform/logging/logger.h",
 # and so on, with backend/ as the include root.

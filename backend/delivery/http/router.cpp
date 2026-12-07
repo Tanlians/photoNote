@@ -40,16 +40,18 @@ bool IsParameter(std::string_view segment) {
 
 }  // namespace
 
-void Router::Add(HttpMethod method, std::string pattern, Handler handler) {
+void Router::Add(HttpMethod method, std::string pattern, Handler handler, RouteOptions options) {
   Route route;
   route.method = method;
   route.segments = SplitPath(pattern);
   route.handler = std::move(handler);
+  route.options = options;
 
   // Later registration for the same method+pattern replaces the earlier one.
   for (Route& existing : routes_) {
     if (existing.method == method && existing.segments == route.segments) {
       existing.handler = std::move(route.handler);
+      existing.options = route.options;
       return;
     }
   }
@@ -89,6 +91,7 @@ RouteMatch Router::Match(HttpMethod method, std::string_view path) const {
       match.kind = RouteMatch::Kind::kFound;
       match.handler = route.handler;
       match.params = std::move(params);
+      match.requires_auth = route.options.requires_auth;
       return match;
     }
     allowed.push_back(route.method);

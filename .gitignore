@@ -7,6 +7,9 @@
 # Build outputs
 /build/
 **/build/
+/frontend/node_modules/
+/frontend/dist/
+/frontend/.vite/
 CMakeCache.txt
 CMakeFiles/
 compile_commands.json
@@ -14,6 +17,8 @@ compile_commands.json
 # Local runtime data and secrets
 /var/
 /uploads/
+/config/imagenote.conf
+/config/identity.conf
 .env
 *.log
 

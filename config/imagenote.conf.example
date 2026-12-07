@@ -16,7 +16,7 @@ server.internal_port=8081
 server.num_threads=0
 server.max_concurrency=0
 server.idle_timeout_sec=60
-server.max_body_size=1048576
+server.max_body_size=12582912
 server.pid_file=./var/imagenote.pid
 
 # Local development MySQL listens on 3307.
@@ -37,7 +37,8 @@ redis.connect_timeout_ms=500
 redis.key_prefix=imagenote:dev:
 
 storage.root=./var/uploads
-storage.public_base_url=http://127.0.0.1:8080/uploads
+# Vite dev server serves /uploads locally; in production use the Nginx origin.
+storage.public_base_url=http://127.0.0.1:5173/uploads
 storage.max_object_bytes=10485760
 storage.worker_threads=2
 storage.queue_capacity=64

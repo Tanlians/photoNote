@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace imagenote {
 
@@ -27,6 +28,8 @@ class JsonObject {
   void AddBool(std::string_view key, bool value);
   void AddNull(std::string_view key);
   void AddObject(std::string_view key, const JsonObject& value);
+  void AddObjectArray(std::string_view key, const std::vector<JsonObject>& values);
+  void AddInt64Array(std::string_view key, const std::vector<std::int64_t>& values);
 
   std::string ToString() const;
 

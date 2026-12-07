@@ -22,9 +22,24 @@ source ./env.sh
 
 ./scripts/build.sh                 # cmake configure (Ninja, RelWithDebInfo) + build
 ./scripts/test_unit.sh             # ctest -L unit
-./scripts/test_integration.sh      # ctest -L integration (none yet)
+./scripts/test_integration.sh      # ctest -L integration
+./scripts/smoke_phase1.sh          # health/readiness/404/405/internal port
+./scripts/smoke_identity.sh        # local MySQL/Redis; full Identity API flow
+./scripts/smoke_media.sh           # local MySQL/Redis; multipart upload/get/delete
+./scripts/smoke_note.sh            # local MySQL/Redis; note CRUD/cursor/media association
+./scripts/smoke_interaction.sh     # local MySQL/Redis; comments/likes/cascade
 ./scripts/format_check.sh          # clang-format --dry-run --Werror; exits 2 if unavailable
+
+cd frontend
+npm install
+npm run typecheck                  # vue-tsc --noEmit
+npm test                           # Vitest
+npm run build                      # typecheck + Vite production build
 ```
+
+Identity settings: `config/identity.conf` (optional; defaults are used when
+absent). MySQL/Redis local test services are documented in
+`docs/runbooks/development.md`; never print or commit the test password.
 
 Direct equivalents:
 
@@ -45,5 +60,27 @@ ctest --test-dir build --output-on-failure -L unit
   Build it separately from `http_demo/` with its own CMakeLists.txt if needed.
 - Tests are registered with CTest; unit tests carry the `unit` label and
   integration tests the `integration` label.
-- Do not commit build outputs, `.deps/`, brpc sources, logs, uploads, or
-  secrets. Do not claim a build or test passed without running it.
+- Identity SQL must use bound parameters through `IMySqlClient::Execute`;
+  password hashing runs on the bounded hash executor, not directly on a bthread.
+- Media uploads are multipart with one `file` part. Image binaries are written
+  by `LocalFileStorage` and served by Nginx from `/uploads/*`; never stream
+  them through bRPC. Validate magic bytes, MIME and filename extension.
+- `server.max_body_size` must exceed the image limit plus multipart overhead
+  (example config uses 12 MiB; image max is 10 MiB).
+- Notes use keyset pagination on `(created_at, id)`; never add OFFSET-based
+  pagination. Note mutations must stay in Note application use cases and MySQL
+  transactions. Media referenced by `note_media` cannot be deleted (409).
+- Interaction checks Note existence through the Note application query port.
+  Comment content is plain text; likes use the unique `(user_id, note_id)` key
+  and are idempotent. Deleting a note cascades comments/likes.
+- The Vue client lives in `frontend/`; API access goes through `src/api/` and
+  the uniform envelope/error contract. Keep user text as plain text: no
+  `v-html`. Bearer tokens stay in `sessionStorage` per
+  `docs/adr/0006-frontend-token-storage.md`; evaluate HttpOnly cookies before
+  changing the backend auth contract.
+- Vite proxies `/api` to the bRPC gateway and serves `/uploads/*` from the
+  local storage root only in development. Production images go through Nginx;
+  do not route them through bRPC or the Vite dev middleware.
+- Do not commit build outputs, `frontend/node_modules`, `frontend/dist`,
+  `.deps/`, brpc sources, logs, uploads, or secrets. Do not claim a build or
+  test passed without running it.

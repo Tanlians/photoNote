@@ -1,0 +1,228 @@
+#include "modules/note/infrastructure/mysql_note_repository.h"
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "modules/note/infrastructure/mysql_mapping.h"
+#include "platform/mysql/mysql_types.h"
+#include "shared/error.h"
+
+namespace imagenote {
+namespace note {
+namespace {
+
+constexpr char kSelectColumns[] = "id, author_user_id, title, content, created_at, updated_at";
+
+Error MappingError(std::string detail) {
+  return Error{ErrorCode::kInternal, "note mapping failed", std::move(detail), ""};
+}
+
+Result<Note> NoteFromRow(const MySqlRow& row) {
+  auto id = internal::UInt64Field(row, "id");
+  if (!id.ok()) return Result<Note>::Err(id.error());
+  auto author = internal::UInt64Field(row, "author_user_id");
+  if (!author.ok()) return Result<Note>::Err(author.error());
+  auto title = internal::StringField(row, "title");
+  if (!title.ok()) return Result<Note>::Err(title.error());
+  auto content = internal::StringField(row, "content");
+  if (!content.ok()) return Result<Note>::Err(content.error());
+  auto created = internal::TimeField(row, "created_at");
+  if (!created.ok()) return Result<Note>::Err(created.error());
+  auto updated = internal::TimeField(row, "updated_at");
+  if (!updated.ok()) return Result<Note>::Err(updated.error());
+
+  Note note;
+  note.id = id.value();
+  note.author_user_id = author.value();
+  note.title = std::move(title).value();
+  note.content = std::move(content).value();
+  note.created_at = created.value();
+  note.updated_at = updated.value();
+  return Result<Note>::Ok(std::move(note));
+}
+
+Status InsertMedia(IMySqlTransaction& tx, std::uint64_t note_id,
+                   const std::vector<std::uint64_t>& media_ids) {
+  for (std::size_t i = 0; i < media_ids.size(); ++i) {
+    auto inserted = tx.Execute(
+        "INSERT INTO note_media (note_id, media_id, sort_order) VALUES (?, ?, ?)",
+        {MySqlParam(note_id), MySqlParam(media_ids[i]), MySqlParam(static_cast<std::int64_t>(i))});
+    if (!inserted.ok()) {
+      return Status::Err(inserted.error());
+    }
+  }
+  return Status::Ok();
+}
+
+}  // namespace
+
+MySqlNoteRepository::MySqlNoteRepository(IMySqlClient& client) : client_(client) {
+}
+
+Result<std::uint64_t> MySqlNoteRepository::Create(const Note& note,
+                                                  const std::vector<std::uint64_t>& media_ids) {
+  auto tx_result = client_.BeginTransaction(false);
+  if (!tx_result.ok()) {
+    return Result<std::uint64_t>::Err(tx_result.error());
+  }
+  std::unique_ptr<IMySqlTransaction> tx = std::move(tx_result).value();
+  auto inserted = tx->Execute(
+      "INSERT INTO notes (author_user_id, title, content, created_at, updated_at) "
+      "VALUES (?, ?, ?, ?, ?)",
+      {MySqlParam(note.author_user_id), MySqlParam(note.title), MySqlParam(note.content),
+       MySqlParam(internal::FormatUtc(note.created_at)),
+       MySqlParam(internal::FormatUtc(note.updated_at))});
+  if (!inserted.ok()) {
+    (void)tx->Rollback();
+    return Result<std::uint64_t>::Err(inserted.error());
+  }
+  const std::uint64_t note_id = inserted.value().last_insert_id;
+  if (note_id == 0) {
+    (void)tx->Rollback();
+    return Result<std::uint64_t>::Err(MappingError("insert did not return an id"));
+  }
+  const Status media = InsertMedia(*tx, note_id, media_ids);
+  if (!media.ok()) {
+    (void)tx->Rollback();
+    return Result<std::uint64_t>::Err(media.error());
+  }
+  const Status committed = tx->Commit();
+  if (!committed.ok()) {
+    return Result<std::uint64_t>::Err(committed.error());
+  }
+  return Result<std::uint64_t>::Ok(note_id);
+}
+
+Result<std::optional<NoteWithMedia>> MySqlNoteRepository::FindById(std::uint64_t note_id) {
+  const std::string sql =
+      std::string("SELECT ") + kSelectColumns + " FROM notes WHERE id = ? LIMIT 1";
+  auto result = client_.Execute(sql, {MySqlParam(note_id)});
+  if (!result.ok()) {
+    return Result<std::optional<NoteWithMedia>>::Err(result.error());
+  }
+  if (result.value().rows.empty()) {
+    return Result<std::optional<NoteWithMedia>>::Ok(std::nullopt);
+  }
+  auto note = NoteFromRow(result.value().rows.front());
+  if (!note.ok()) return Result<std::optional<NoteWithMedia>>::Err(note.error());
+  auto media_ids = LoadMediaIds(note_id);
+  if (!media_ids.ok()) return Result<std::optional<NoteWithMedia>>::Err(media_ids.error());
+
+  NoteWithMedia object;
+  object.note = std::move(note).value();
+  object.media_ids = std::move(media_ids).value();
+  return Result<std::optional<NoteWithMedia>>::Ok(std::move(object));
+}
+
+Status MySqlNoteRepository::Update(const Note& note, const std::vector<std::uint64_t>& media_ids,
+                                   std::chrono::system_clock::time_point updated_at) {
+  auto tx_result = client_.BeginTransaction(false);
+  if (!tx_result.ok()) return Status::Err(tx_result.error());
+  std::unique_ptr<IMySqlTransaction> tx = std::move(tx_result).value();
+
+  auto updated = tx->Execute("UPDATE notes SET title = ?, content = ?, updated_at = ? WHERE id = ?",
+                             {MySqlParam(note.title), MySqlParam(note.content),
+                              MySqlParam(internal::FormatUtc(updated_at)), MySqlParam(note.id)});
+  if (!updated.ok()) {
+    (void)tx->Rollback();
+    return Status::Err(updated.error());
+  }
+  auto deleted = tx->Execute("DELETE FROM note_media WHERE note_id = ?", {MySqlParam(note.id)});
+  if (!deleted.ok()) {
+    (void)tx->Rollback();
+    return Status::Err(deleted.error());
+  }
+  const Status media = InsertMedia(*tx, note.id, media_ids);
+  if (!media.ok()) {
+    (void)tx->Rollback();
+    return media;
+  }
+  return tx->Commit();
+}
+
+Status MySqlNoteRepository::Delete(std::uint64_t note_id) {
+  auto deleted = client_.Execute("DELETE FROM notes WHERE id = ?", {MySqlParam(note_id)});
+  if (!deleted.ok()) return Status::Err(deleted.error());
+  return Status::Ok();
+}
+
+Result<std::vector<std::uint64_t>> MySqlNoteRepository::LoadMediaIds(std::uint64_t note_id) {
+  auto result =
+      client_.Execute("SELECT media_id FROM note_media WHERE note_id = ? ORDER BY sort_order",
+                      {MySqlParam(note_id)});
+  if (!result.ok()) return Result<std::vector<std::uint64_t>>::Err(result.error());
+  std::vector<std::uint64_t> ids;
+  ids.reserve(result.value().rows.size());
+  for (const MySqlRow& row : result.value().rows) {
+    auto id = internal::UInt64Field(row, "media_id");
+    if (!id.ok()) return Result<std::vector<std::uint64_t>>::Err(id.error());
+    ids.push_back(id.value());
+  }
+  return Result<std::vector<std::uint64_t>>::Ok(std::move(ids));
+}
+
+Result<NotePage> MySqlNoteRepository::ListWithAuthor(std::optional<std::uint64_t> author_user_id,
+                                                     const std::optional<NoteCursor>& cursor,
+                                                     std::size_t limit) {
+  std::string sql = std::string("SELECT ") + kSelectColumns + " FROM notes";
+  std::vector<std::string> conditions;
+  std::vector<MySqlParam> params;
+  if (author_user_id.has_value()) {
+    conditions.push_back("author_user_id = ?");
+    params.emplace_back(*author_user_id);
+  }
+  if (cursor.has_value()) {
+    const std::string time = internal::FormatUtc(cursor->created_at);
+    conditions.push_back("(created_at < ? OR (created_at = ? AND id < ?))");
+    params.emplace_back(time);
+    params.emplace_back(time);
+    params.emplace_back(cursor->id);
+  }
+  if (!conditions.empty()) {
+    sql += " WHERE ";
+    for (std::size_t i = 0; i < conditions.size(); ++i) {
+      if (i != 0) sql += " AND ";
+      sql += conditions[i];
+    }
+  }
+  sql += " ORDER BY created_at DESC, id DESC LIMIT ?";
+  params.emplace_back(static_cast<std::int64_t>(limit + 1));
+
+  auto result = client_.Execute(sql, params);
+  if (!result.ok()) return Result<NotePage>::Err(result.error());
+
+  NotePage page;
+  const std::size_t count = result.value().rows.size();
+  const std::size_t wanted = count > limit ? limit : count;
+  page.has_more = count > limit;
+  page.notes.reserve(wanted);
+  for (std::size_t i = 0; i < wanted; ++i) {
+    auto note = NoteFromRow(result.value().rows[i]);
+    if (!note.ok()) return Result<NotePage>::Err(note.error());
+    auto media = LoadMediaIds(note.value().id);
+    if (!media.ok()) return Result<NotePage>::Err(media.error());
+    NoteWithMedia item;
+    item.note = std::move(note).value();
+    item.media_ids = std::move(media).value();
+    page.notes.push_back(std::move(item));
+  }
+  return Result<NotePage>::Ok(std::move(page));
+}
+
+Result<NotePage> MySqlNoteRepository::ListLatest(const std::optional<NoteCursor>& cursor,
+                                                 std::size_t limit) {
+  return ListWithAuthor(std::nullopt, cursor, limit);
+}
+
+Result<NotePage> MySqlNoteRepository::ListByUser(std::uint64_t author_user_id,
+                                                 const std::optional<NoteCursor>& cursor,
+                                                 std::size_t limit) {
+  return ListWithAuthor(author_user_id, cursor, limit);
+}
+
+}  // namespace note
+}  // namespace imagenote

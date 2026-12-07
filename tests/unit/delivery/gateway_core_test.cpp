@@ -191,5 +191,94 @@ TEST_F(GatewayCoreTest, AccessLogHasNoQueryString) {
   EXPECT_TRUE(found);
 }
 
+TEST_F(GatewayCoreTest, PassesPathParametersToHandler) {
+  router_.Add(HttpMethod::kGet, "/users/:user_id",
+              [](const HttpRequestContext& request, HttpResponse& response) {
+                response.status = 200;
+                response.body = request.path_params.at("user_id");
+                return Status::Ok();
+              });
+
+  HttpRequestContext request;
+  request.method = HttpMethod::kGet;
+  request.path = "/users/42";
+  const HttpResponse response = core_.Handle(request);
+
+  EXPECT_EQ(response.status, 200);
+  EXPECT_EQ(response.body, "42");
+}
+
+TEST_F(GatewayCoreTest, RunsAuthMiddlewareBeforeProtectedHandler) {
+  bool handler_called = false;
+  router_.Add(
+      HttpMethod::kGet, "/private",
+      [&handler_called](const HttpRequestContext& request, HttpResponse& response) {
+        handler_called = true;
+        response.status = 200;
+        response.body = std::to_string(request.user_id.value_or(0)) + ":" +
+                        std::to_string(request.session_id.value_or(0));
+        return Status::Ok();
+      },
+      RouteOptions{true});
+
+  GatewayCore auth_core(router_, request_ids_, logger_, clock_, [](HttpRequestContext& request) {
+    request.user_id = 7;
+    request.session_id = 9;
+    return Status::Ok();
+  });
+
+  HttpRequestContext request;
+  request.method = HttpMethod::kGet;
+  request.path = "/private";
+  const HttpResponse response = auth_core.Handle(request);
+
+  EXPECT_TRUE(handler_called);
+  EXPECT_EQ(response.status, 200);
+  EXPECT_EQ(response.body, "7:9");
+}
+
+TEST_F(GatewayCoreTest, AuthFailureShortCircuitsProtectedHandler) {
+  bool handler_called = false;
+  router_.Add(
+      HttpMethod::kGet, "/private",
+      [&handler_called](const HttpRequestContext&, HttpResponse&) {
+        handler_called = true;
+        return Status::Ok();
+      },
+      RouteOptions{true});
+
+  GatewayCore auth_core(router_, request_ids_, logger_, clock_, [](HttpRequestContext&) {
+    return Status::Err(Error{ErrorCode::kUnauthenticated, "unauthenticated", "", ""});
+  });
+
+  HttpRequestContext request;
+  request.method = HttpMethod::kGet;
+  request.path = "/private";
+  const HttpResponse response = auth_core.Handle(request);
+
+  EXPECT_FALSE(handler_called);
+  EXPECT_EQ(response.status, 401);
+  EXPECT_NE(response.body.find("\"code\":1002"), std::string::npos);
+}
+
+TEST_F(GatewayCoreTest, MissingAuthMiddlewareFailsClosed) {
+  bool handler_called = false;
+  router_.Add(
+      HttpMethod::kGet, "/private",
+      [&handler_called](const HttpRequestContext&, HttpResponse&) {
+        handler_called = true;
+        return Status::Ok();
+      },
+      RouteOptions{true});
+
+  HttpRequestContext request;
+  request.method = HttpMethod::kGet;
+  request.path = "/private";
+  const HttpResponse response = core_.Handle(request);
+
+  EXPECT_FALSE(handler_called);
+  EXPECT_EQ(response.status, 500);
+}
+
 }  // namespace
 }  // namespace imagenote

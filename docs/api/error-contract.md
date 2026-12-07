@@ -65,3 +65,8 @@ and an `Allow` header listing allowed methods.
 - Anything else -> 404 JSON.
 - brpc built-in `/status`/`/vars` are available only on `internal_port`, not the
   main port (the master service handles main-port requests).
+
+Phase 2 Identity endpoints are documented in [identity.md](identity.md).
+Phase 3 Media endpoints are documented in [media.md](media.md).
+Phase 4 Note endpoints are documented in [notes.md](notes.md).
+Phase 5 Interaction endpoints are documented in [interactions.md](interactions.md).

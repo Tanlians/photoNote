@@ -23,8 +23,11 @@ Migrations are forward-only, versioned SQL files applied by `imagenote_migrate`.
   is inserted. If the record insert fails, the schema may already have changed;
   inspect and repair manually, then rerun. Prefer idempotent (`IF NOT EXISTS`)
   migrations.
-- Phase 1 ships no business migrations. Add Identity/Media/Note/Interaction
-  migrations in their corresponding phases.
+- Phase 2: `0002_identity_users.up.sql` (`users`) and
+  `0003_identity_sessions.up.sql` (`user_sessions`).
+- Phase 3: `0004_media_objects.up.sql` (`media_objects`).
+- Phase 4: `0005_notes.up.sql` (`notes`) and `0006_note_media.up.sql` (`note_media`).
+- Phase 5: `0007_comments.up.sql` (`comments`) and `0008_note_likes.up.sql` (`note_likes`).
 
 ## Usage
 

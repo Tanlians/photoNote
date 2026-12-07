@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "app/application.h"
+#include "modules/identity/config/identity_config.h"
 #include "platform/config/app_config.h"
 #include "platform/config/config_loader.h"
 #include "platform/logging/logger.h"
@@ -16,6 +17,8 @@
 #include "shared/result.h"
 
 DEFINE_string(config, "config/imagenote.conf", "Path to the key=value configuration file");
+DEFINE_string(identity_config, "config/identity.conf",
+              "Path to the optional Identity key=value configuration file");
 DEFINE_bool(show_version, false, "Print the ImageNote version and exit");
 
 namespace {
@@ -54,7 +57,23 @@ int main(int argc, char* argv[]) {
   imagenote::SystemClock clock;
   imagenote::StructuredLogger logger(config.value().log.level, sink, clock);
 
-  auto application = imagenote::Application::Create(config.value(), logger);
+  imagenote::identity::IdentityConfig identity_config;
+  const std::filesystem::path identity_path(FLAGS_identity_config);
+  std::error_code identity_error;
+  if (std::filesystem::exists(identity_path, identity_error)) {
+    auto loaded = imagenote::identity::LoadIdentityConfig(identity_path);
+    if (!loaded.ok()) {
+      return Fail(loaded.error().message + ": " + loaded.error().detail);
+    }
+    identity_config = loaded.value();
+  } else if (identity_error) {
+    return Fail("cannot inspect identity config: " + identity_error.message());
+  } else {
+    logger.Log(imagenote::LogLevel::kWarn, "identity_config_defaults",
+               {{"path", identity_path.string()}});
+  }
+
+  auto application = imagenote::Application::Create(config.value(), identity_config, logger);
   if (!application.ok()) {
     return Fail(application.error().message + ": " + application.error().detail);
   }

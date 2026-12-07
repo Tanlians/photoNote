@@ -39,10 +39,13 @@ struct HttpRequestContext {
   HttpMethod method = HttpMethod::kGet;
   std::string path;
   std::string query;
+  std::map<std::string, std::string> path_params;
   std::map<std::string, std::string> headers;
+  std::string body;
   std::string client_ip;
   std::string request_id;
   std::optional<uint64_t> user_id;
+  std::optional<uint64_t> session_id;
 };
 
 // Transport-neutral response produced by a handler and serialized by the

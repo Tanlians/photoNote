@@ -69,6 +69,25 @@ void JsonObject::AddObject(std::string_view key, const JsonObject& value) {
   impl_->document.AddMember(key_value, nested, allocator);
 }
 
+void JsonObject::AddObjectArray(std::string_view key, const std::vector<JsonObject>& values) {
+  auto& allocator = impl_->document.GetAllocator();
+  butil::rapidjson::Value array(butil::rapidjson::kArrayType);
+  for (const JsonObject& value : values) {
+    butil::rapidjson::Value nested(value.impl_->document, allocator);
+    array.PushBack(nested, allocator);
+  }
+  impl_->document.AddMember(MakeKey(key, allocator), array, allocator);
+}
+
+void JsonObject::AddInt64Array(std::string_view key, const std::vector<std::int64_t>& values) {
+  auto& allocator = impl_->document.GetAllocator();
+  butil::rapidjson::Value array(butil::rapidjson::kArrayType);
+  for (const std::int64_t value : values) {
+    array.PushBack(butil::rapidjson::Value(value), allocator);
+  }
+  impl_->document.AddMember(MakeKey(key, allocator), array, allocator);
+}
+
 std::string JsonObject::ToString() const {
   butil::rapidjson::StringBuffer buffer;
   butil::rapidjson::Writer<butil::rapidjson::StringBuffer> writer(buffer);
