@@ -7,11 +7,12 @@
 > Phase 5 Interaction 已实现，见 `docs/architecture/interaction-implementation-plan.md`。
 > Phase 6 Vue 前端已实现，见 `frontend/README.md` 与
 > `docs/adr/0006-frontend-token-storage.md`。
-> Phase 7 已实现安全与维护切片、notes 列表 N+1 优化、HTTP/MySQL 压测工具、
-> 短时负载验证、健康快照、soak 包装脚本及本地备份/恢复演练。长时 soak、
-> Nginx 图片压测、异机备份和 Prometheus/Grafana 仍需目标环境执行。见
-> `docs/runbooks/operations.md`、`docs/adr/0007-login-rate-limiting.md` 与
-> `docs/adr/0008-background-maintenance.md`。
+> Phase 7 已实现安全与维护切片、notes 列表 N+1 优化、媒体 key/校验和完整性、
+> HTTP/MySQL 压测工具、短时负载验证、健康快照、soak 包装脚本及本地备份/恢复
+> 演练。长时 soak、Nginx 图片压测、异机备份和 Prometheus/Grafana 仍需目标
+> 环境执行。见 `docs/runbooks/operations.md`、`docs/adr/0007-login-rate-limiting.md`、
+> `docs/adr/0008-background-maintenance.md` 与
+> `docs/adr/0011-media-storage-integrity.md`。
 
 ## 实现状态（2026-12-07）
 
@@ -32,10 +33,13 @@ Phase 7 已完成的安全/维护增量：
 - 登录限频：`ICache::Increment` 原子计数 + `CacheLoginRateLimiter`，HTTP 429。
 - 过期 Session 定期清理：`CleanupExpiredSessions` + `MaintenanceService`。
 - 孤儿图片清理：`CleanupOrphanMedia`，仅删除超过宽限期的无引用图片。
+- 媒体完整性：对象 key 带扩展名、SHA-256、存储版本、检查/迁移/回填工具。
+- 性能：notes 媒体批量加载、HTTP/MySQL 压测、短时 soak、健康快照。
 
 仍未完成/后续：
 
-- 压测、soak、监控、备份恢复演练和 HttpOnly Cookie 方案。
+- 2–4 小时 soak、Nginx 图片 GET 压测、异机备份恢复、Prometheus/Grafana。
+- HttpOnly Cookie/CSRF 与多实例部署。
 - 登录不存在用户时的 dummy hash timing 已有实现；后续可补独立 timing 测试。
 - 多实例部署时需要共享调度或外部清理任务。
 

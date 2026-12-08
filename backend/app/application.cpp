@@ -44,6 +44,7 @@
 #include "modules/media/delivery/http/media_handlers.h"
 #include "modules/media/infrastructure/local_media_storage.h"
 #include "modules/media/infrastructure/mysql_media_repository.h"
+#include "modules/media/infrastructure/openssl_content_hasher.h"
 #include "modules/note/application/create_note.h"
 #include "modules/note/application/delete_note.h"
 #include "modules/note/application/get_note.h"
@@ -134,9 +135,10 @@ Result<std::unique_ptr<Application>> Application::Create(
 
   app->media_repository_ = std::make_unique<media::MySqlMediaRepository>(*app->mysql_);
   app->media_storage_ = std::make_unique<media::LocalMediaStorage>(*app->storage_);
+  app->content_hasher_ = std::make_unique<media::OpenSslContentHasher>();
   app->upload_image_ = std::make_unique<media::UploadImage>(
-      *app->media_repository_, *app->media_storage_, app->random_, app->clock_,
-      config.storage.max_object_bytes);
+      *app->media_repository_, *app->media_storage_, *app->content_hasher_, app->random_,
+      app->clock_, config.storage.max_object_bytes);
   app->get_image_ =
       std::make_unique<media::GetImage>(*app->media_repository_, *app->media_storage_);
   app->get_media_reference_ = std::make_unique<media::GetMediaReference>(*app->media_repository_);
@@ -340,7 +342,7 @@ Status Application::Start() {
   AuthMiddleware auth_middleware = identity::MakeAuthMiddleware(*authenticate_session_);
   gateway_core_ = std::make_unique<GatewayCore>(*router_, request_ids_, logger_, clock_,
                                                 std::move(auth_middleware));
-  gateway_service_ = new GatewayService(*gateway_core_);
+  gateway_service_ = new GatewayService(*gateway_core_, config_.server.trusted_proxy_ip);
 
   brpc::ServerOptions options;
   ConfigureServerOptions(config_.server, gateway_service_, &options);

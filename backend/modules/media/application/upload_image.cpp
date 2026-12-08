@@ -49,10 +49,12 @@ MediaView ViewFor(const MediaObject& object, const std::string& url) {
 
 }  // namespace
 
-UploadImage::UploadImage(IMediaRepository& repository, IMediaStorage& storage, IRandom& random,
-                         IClock& clock, std::uint64_t max_bytes)
+UploadImage::UploadImage(IMediaRepository& repository, IMediaStorage& storage,
+                         IContentHasher& hasher, IRandom& random, IClock& clock,
+                         std::uint64_t max_bytes)
     : repository_(repository),
       storage_(storage),
+      hasher_(hasher),
       random_(random),
       clock_(clock),
       max_bytes_(max_bytes) {
@@ -84,7 +86,12 @@ Result<MediaView> UploadImage::Execute(const UploadImageRequest& request) const 
     return Result<MediaView>::Err(Invalid("filename extension does not match image bytes"));
   }
 
-  auto key = ObjectKey::Generate(random_);
+  auto sha256 = hasher_.Sha256(request.bytes);
+  if (!sha256.ok()) {
+    return Result<MediaView>::Err(sha256.error());
+  }
+
+  auto key = ObjectKey::Generate(random_, ExtensionFor(format.value()));
   if (!key.ok()) {
     return Result<MediaView>::Err(key.error());
   }
@@ -100,6 +107,8 @@ Result<MediaView> UploadImage::Execute(const UploadImageRequest& request) const 
   object.mime_type = MimeTypeFor(format.value());
   object.original_filename = filename;
   object.size_bytes = static_cast<std::uint64_t>(request.bytes.size());
+  object.sha256 = std::move(sha256).value();
+  object.storage_schema_version = 2;
   object.status = MediaStatus::kActive;
   object.created_at = now;
   object.updated_at = now;

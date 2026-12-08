@@ -5,6 +5,7 @@ import StatePanel from '@/components/StatePanel.vue'
 import { createNote, getNote, updateNote } from '@/api/notes'
 import { getImage, uploadImage } from '@/api/media'
 import type { Media } from '@/api/types'
+import { mediaDisplayUrl } from '@/utils/download'
 import { errorMessage } from '@/utils/format'
 
 const route = useRoute()
@@ -27,6 +28,10 @@ const error = ref('')
 const loadError = ref('')
 
 const canSubmit = computed(() => title.value.trim().length > 0 && !saving.value && !uploading.value)
+
+function displayUrl(url: string): string {
+  return mediaDisplayUrl(url, window.location.origin)
+}
 
 async function loadExisting(): Promise<void> {
   if (!editId.value) return
@@ -138,7 +143,7 @@ onMounted(() => {
         <span>图片（最多 9 张）</span>
         <div class="upload-grid">
           <figure v-for="(image, index) in media" :key="image.id" class="upload-item">
-            <img :src="image.url" :alt="`图片 ${index + 1}`" />
+            <img :src="displayUrl(image.url)" :alt="`图片 ${index + 1}`" />
             <button type="button" class="remove-image" @click="removeMedia(index)">×</button>
           </figure>
           <label v-if="media.length < 9" class="upload-add" :class="{ disabled: uploading }">

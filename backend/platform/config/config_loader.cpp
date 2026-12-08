@@ -128,6 +128,10 @@ Status ApplyEntry(const Entry& entry, AppConfig& config) {
     config.server.port = static_cast<uint16_t>(parsed.value());
     return Status::Ok();
   }
+  if (key == "server.trusted_proxy_ip") {
+    config.server.trusted_proxy_ip = entry.value;
+    return Status::Ok();
+  }
   if (key == "server.internal_port") {
     const auto parsed = ParseSigned(entry);
     if (!parsed.ok()) {

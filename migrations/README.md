@@ -28,6 +28,8 @@ Migrations are forward-only, versioned SQL files applied by `imagenote_migrate`.
 - Phase 3: `0004_media_objects.up.sql` (`media_objects`).
 - Phase 4: `0005_notes.up.sql` (`notes`) and `0006_note_media.up.sql` (`note_media`).
 - Phase 5: `0007_comments.up.sql` (`comments`) and `0008_note_likes.up.sql` (`note_likes`).
+- Phase 7: `0009_media_storage_integrity.up.sql` adds `sha256`,
+  `storage_schema_version` and a 43-character object key column.
 
 ## Usage
 

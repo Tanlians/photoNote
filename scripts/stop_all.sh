@@ -192,6 +192,9 @@ stop_mysql() {
 
 failed=0
 redis_external=false
+if [[ -x "${ROOT}/scripts/stop_nginx.sh" ]]; then
+  "${ROOT}/scripts/stop_nginx.sh" >/dev/null || true
+fi
 stop_pid_file "Frontend" "${STATE_DIR}/frontend.pid" 100 "vite" || failed=1
 stop_pid_file "Backend" "${STATE_DIR}/backend.pid" 100 "imagenote_server" || failed=1
 

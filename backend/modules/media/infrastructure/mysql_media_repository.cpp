@@ -16,14 +16,15 @@ namespace media {
 namespace {
 
 constexpr char kSelectColumns[] =
-    "id, owner_user_id, object_key, mime_type, original_filename, size_bytes, status, "
-    "created_at, updated_at";
+    "id, owner_user_id, object_key, mime_type, original_filename, size_bytes, sha256, "
+    "storage_schema_version, status, created_at, updated_at";
 
 constexpr char kSelectColumnsAliased[] =
     "m.id AS id, m.owner_user_id AS owner_user_id, m.object_key AS object_key, "
     "m.mime_type AS mime_type, m.original_filename AS original_filename, "
-    "m.size_bytes AS size_bytes, m.status AS status, m.created_at AS created_at, "
-    "m.updated_at AS updated_at";
+    "m.size_bytes AS size_bytes, m.sha256 AS sha256, "
+    "m.storage_schema_version AS storage_schema_version, m.status AS status, "
+    "m.created_at AS created_at, m.updated_at AS updated_at";
 
 Error MappingError(std::string detail) {
   return Error{ErrorCode::kInternal, "media mapping failed", std::move(detail), ""};
@@ -44,6 +45,10 @@ Result<MediaObject> MediaFromRow(const MySqlRow& row) {
   if (!filename.ok()) return Result<MediaObject>::Err(filename.error());
   auto size = internal::UInt64Field(row, "size_bytes");
   if (!size.ok()) return Result<MediaObject>::Err(size.error());
+  auto sha256 = internal::StringField(row, "sha256");
+  if (!sha256.ok()) return Result<MediaObject>::Err(sha256.error());
+  auto schema_version = internal::UInt64Field(row, "storage_schema_version");
+  if (!schema_version.ok()) return Result<MediaObject>::Err(schema_version.error());
   auto status = internal::UInt64Field(row, "status");
   if (!status.ok()) return Result<MediaObject>::Err(status.error());
   auto created = internal::TimeField(row, "created_at");
@@ -58,6 +63,11 @@ Result<MediaObject> MediaFromRow(const MySqlRow& row) {
   object.mime_type = std::move(mime).value();
   object.original_filename = std::move(filename).value();
   object.size_bytes = size.value();
+  object.sha256 = std::move(sha256).value();
+  if (schema_version.value() > UINT32_MAX) {
+    return Result<MediaObject>::Err(MappingError("storage schema version out of range"));
+  }
+  object.storage_schema_version = static_cast<std::uint32_t>(schema_version.value());
   if (status.value() == static_cast<std::uint64_t>(MediaStatus::kActive)) {
     object.status = MediaStatus::kActive;
   } else if (status.value() == static_cast<std::uint64_t>(MediaStatus::kDeleting)) {
@@ -81,11 +91,14 @@ Result<std::uint64_t> MySqlMediaRepository::Create(const MediaObject& object) {
   }
   const std::string sql =
       "INSERT INTO media_objects (owner_user_id, object_key, mime_type, original_filename, "
-      "size_bytes, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+      "size_bytes, sha256, storage_schema_version, status, created_at, updated_at) "
+      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
   auto result = client_.Execute(
       sql, {MySqlParam(object.owner_user_id), MySqlParam(object.object_key->value()),
             MySqlParam(object.mime_type), MySqlParam(object.original_filename),
-            MySqlParam(object.size_bytes), MySqlParam(static_cast<std::int64_t>(object.status)),
+            MySqlParam(object.size_bytes), MySqlParam(object.sha256),
+            MySqlParam(static_cast<std::uint64_t>(object.storage_schema_version)),
+            MySqlParam(static_cast<std::int64_t>(object.status)),
             MySqlParam(internal::FormatUtc(object.created_at)),
             MySqlParam(internal::FormatUtc(object.updated_at))});
   if (!result.ok()) {

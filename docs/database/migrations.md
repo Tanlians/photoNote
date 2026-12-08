@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 
 Phase 2 adds `users` and `user_sessions`; Phase 3 adds `media_objects`;
 Phase 4 adds `notes` and `note_media`; Phase 5 adds `comments` and
-`note_likes`. Never edit an already-applied migration.
+`note_likes`; Phase 7 adds media checksum/storage-version columns in
+`0009_media_storage_integrity.up.sql`. Never edit an already-applied migration.
 
 ## Files
 
@@ -61,5 +62,8 @@ configuration file or logs.
 - Phase 3: `media_objects`.
 - Phase 4: `notes`, `note_media`.
 - Phase 5: `comments`, `note_likes`; favorites later.
+- Phase 7: `media_objects.sha256`, `storage_schema_version`, extension-capable
+  `object_key`; legacy keys are migrated with
+  `scripts/media_storage_tool.py migrate-keys --apply`.
 
 Each phase adds new immutable migration files; do not edit applied ones.

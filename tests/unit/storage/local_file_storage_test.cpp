@@ -1,6 +1,7 @@
 #include "platform/storage/local_file_storage.h"
 
 #include <gtest/gtest.h>
+#include <sys/stat.h>
 
 #include <atomic>
 #include <chrono>
@@ -164,6 +165,25 @@ TEST_F(LocalFileStorageTest, RejectsPutAfterShutdown) {
   const auto put = PutSync(*storage_.value(), key, "hello");
   EXPECT_FALSE(put.ok());
   EXPECT_EQ(put.error().code, ErrorCode::kUnavailable);
+}
+
+TEST(LocalFileStoragePosixTest, CreatesNginxReadableFilesAndDirectories) {
+  const mode_t previous_umask = umask(0022);
+  TempDir dir;
+  PosixFileSystem fs;
+  FakeRandom random;
+  NoopLogger logger;
+  auto created = LocalFileStorage::Create(Config(dir.File("public")), fs, random, logger);
+  ASSERT_TRUE(created.ok()) << created.error().detail;
+  auto storage = std::move(created).value();
+
+  const ObjectKey key = NewKey(random);
+  ASSERT_TRUE(PutSync(*storage, key, "public-image").ok());
+  const auto path = dir.File("public") / key.value();
+  const auto permissions = std::filesystem::status(path).permissions();
+  EXPECT_NE(permissions & std::filesystem::perms::others_read, std::filesystem::perms::none);
+  EXPECT_EQ(permissions & std::filesystem::perms::others_write, std::filesystem::perms::none);
+  umask(previous_umask);
 }
 
 TEST_F(LocalFileStorageTest, BoundedQueueRejectsWhenFull) {

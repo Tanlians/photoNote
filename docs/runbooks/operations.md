@@ -94,13 +94,20 @@ After the fix:
 | read | 100 | 15s | 1500 | 100% | 3 ms | 5 ms | 100.0 |
 | read | 300 | 15s | 4500 | 100% | 3 ms | 5 ms | 300.0 |
 | read | 500 | 15s | 7498 | 100% | 3 ms | 5 ms | 499.6 |
+| read | 800 | 10s | 7998 | 100% | 4 ms | 5 ms | 799.7 |
+| read | 1000 | 10s | 9994 | 100% | 4 ms | 8 ms | 999.1 |
 | me | 300 | 15s | 4500 | 100% | 3 ms | 5 ms | 300.0 |
 | detail | 300 | 10s | 2998 | 100% | 3 ms | 4 ms | 299.8 |
 | interactions | 300 | 10s | 2996 | 100% | 3 ms | 17 ms | 299.6 |
 | upload | 20 | 10s | 200 | 100% | 113 ms | 166 ms | 20.0 |
 
-Dataset was small (8 notes, 131 users). Re-run with production-sized data before
-making capacity claims.
+Dataset was small (8 notes, 131 users). The 500–1000 QPS numbers are read-only
+after the connection pool is warm and the load generator shares the same 4-core
+host. A cold-start 500 QPS burst once reached MySQL
+`Max_used_connections=152 > max_connections=151` and produced 503s; after warmup
+the same load was clean. Raise MySQL `max_connections` (for example 300–500),
+review the bRPC pool, and ramp traffic gradually before production use. Re-run
+with production-sized data and Nginx TLS before making capacity claims.
 
 ## MySQL query benchmark
 
@@ -113,6 +120,34 @@ making capacity claims.
 
 Local baseline: 2000 queries, 8 clients, average 0.228 s (≈ 8.8k queries/s).
 This is query-level only and does not include JSON, auth or filesystem work.
+
+## Media integrity and key migration
+
+```bash
+# Read-only comparison of media_objects and storage.root
+./scripts/media_storage_tool.py check
+./scripts/media_storage_tool.py check --json --skip-checksum
+
+# Legacy extensionless keys: dry-run first, then apply after a backup
+./scripts/media_storage_tool.py migrate-keys
+./scripts/media_storage_tool.py migrate-keys --apply
+
+# Backfill SHA-256 for rows created before the integrity migration
+./scripts/media_storage_tool.py backfill-checksums
+./scripts/media_storage_tool.py backfill-checksums --apply
+```
+
+The check reports missing files, untracked files, size/SHA-256 mismatches,
+missing checksums and legacy keys. It never deletes data. Run a backup before
+`--apply` operations.
+
+New objects are `0644` in `0755` directories so Nginx can read them. After
+changing the storage location or Nginx worker user, existing objects may need:
+
+```bash
+find /srv/photoNote/uploads -type d -exec chmod 0755 {} +
+find /srv/photoNote/uploads -type f -exec chmod 0644 {} +
+```
 
 ## Soak profile
 

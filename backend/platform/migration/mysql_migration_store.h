@@ -2,6 +2,7 @@
 #define IMAGENOTE_PLATFORM_MIGRATION_MYSQL_MIGRATION_STORE_H_
 
 #include <memory>
+#include <string>
 
 #include "platform/migration/migration.h"
 #include "platform/mysql/mysql_client.h"
@@ -13,7 +14,7 @@ namespace imagenote {
 // use the normal pooled client.
 class MySqlMigrationStore final : public IMigrationStore {
  public:
-  explicit MySqlMigrationStore(IMySqlClient& client);
+  explicit MySqlMigrationStore(IMySqlClient& client, std::string table_name = "schema_migrations");
   ~MySqlMigrationStore() override;
 
   MySqlMigrationStore(const MySqlMigrationStore&) = delete;
@@ -27,6 +28,7 @@ class MySqlMigrationStore final : public IMigrationStore {
 
  private:
   IMySqlClient& client_;
+  std::string table_name_;
   std::unique_ptr<IMySqlTransaction> lock_session_;
 };
 

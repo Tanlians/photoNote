@@ -10,6 +10,7 @@
 #include "modules/media/domain/media_object.h"
 #include "shared/error.h"
 #include "support/fake_clock.h"
+#include "support/fake_content_hasher.h"
 #include "support/fake_media_reference_checker.h"
 #include "support/fake_media_repository.h"
 #include "support/fake_media_storage.h"
@@ -46,8 +47,9 @@ class MediaApplicationTest : public ::testing::Test {
         random_(3),
         repository_(),
         storage_(),
+        hasher_(),
         references_(),
-        upload_(repository_, storage_, random_, clock_, 1024),
+        upload_(repository_, storage_, hasher_, random_, clock_, 1024),
         get_(repository_, storage_),
         remove_(repository_, storage_, references_, clock_),
         cleanup_(repository_, storage_, clock_, std::chrono::hours{1}, 10) {
@@ -63,6 +65,7 @@ class MediaApplicationTest : public ::testing::Test {
   FakeRandom random_;
   FakeMediaRepository repository_;
   FakeMediaStorage storage_;
+  FakeContentHasher hasher_;
   FakeMediaReferenceChecker references_;
   UploadImage upload_;
   GetImage get_;
@@ -78,6 +81,9 @@ TEST_F(MediaApplicationTest, UploadsImageAndPersistsMetadata) {
   EXPECT_NE(view.url.find("/uploads/"), std::string::npos);
   ASSERT_EQ(repository_.Objects().size(), 1u);
   ASSERT_TRUE(repository_.Objects()[0].object_key.has_value());
+  EXPECT_EQ(repository_.Objects()[0].object_key->value().substr(34), ".png");
+  EXPECT_EQ(repository_.Objects()[0].sha256, "sha256:" + PngBytes());
+  EXPECT_EQ(repository_.Objects()[0].storage_schema_version, 2u);
   EXPECT_TRUE(storage_.Has(*repository_.Objects()[0].object_key));
 }
 
@@ -98,10 +104,19 @@ TEST_F(MediaApplicationTest, RejectsInvalidImageMetadataAndLargeFiles) {
   ASSERT_FALSE(empty.ok());
   EXPECT_EQ(empty.error().code, ErrorCode::kInvalidArgument);
 
-  UploadImage small_limit(repository_, storage_, random_, clock_, 4);
+  UploadImage small_limit(repository_, storage_, hasher_, random_, clock_, 4);
   auto too_large = small_limit.Execute(Request());
   ASSERT_FALSE(too_large.ok());
   EXPECT_EQ(too_large.error().code, ErrorCode::kInvalidArgument);
+}
+
+TEST_F(MediaApplicationTest, HashFailureDoesNotStoreAnObject) {
+  hasher_.SetFail(true);
+  auto result = upload_.Execute(Request());
+  ASSERT_FALSE(result.ok());
+  EXPECT_EQ(result.error().code, ErrorCode::kUnavailable);
+  EXPECT_TRUE(storage_.Objects().empty());
+  EXPECT_TRUE(repository_.Objects().empty());
 }
 
 TEST_F(MediaApplicationTest, DeletesObjectWhenMetadataInsertFails) {

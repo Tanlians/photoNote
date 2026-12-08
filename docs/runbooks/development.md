@@ -30,8 +30,9 @@ Required behavior:
   `scripts/build.sh` automatically.
 - Missing `config/imagenote.conf` is copied from the example; missing frontend
   dependencies trigger `npm install`.
-- PID files: `var/run/imagenote/{backend,frontend,redis}.pid`.
-- Logs: `var/log/imagenote/{backend,frontend,redis}.log` and
+- PID files: `var/run/imagenote/{backend,frontend,redis,nginx}.pid`.
+- Logs: `var/log/imagenote/{backend,frontend,redis}.log`,
+  `var/log/imagenote/nginx-{access,error}.log` and
   `var/log/imagenote/mysql-start.log`.
 - MySQL/Redis are reused when already running; the script does not start a
   second process on the same port.
@@ -69,6 +70,42 @@ Use `--keep-deps` when MySQL/Redis are shared with other local projects:
 
 The script only kills processes recorded in its PID files; it never kills an
 unknown process that happens to occupy port 5173 or 8080.
+
+## Local Nginx (no sudo)
+
+Start Vite and local Nginx together:
+
+```bash
+./scripts/start_all.sh --with-nginx
+```
+
+Nginx serves on `0.0.0.0:8088`:
+
+```text
+/        -> frontend/dist
+/api/    -> 127.0.0.1:8080 bRPC
+/healthz -> 127.0.0.1:8080
+/readyz  -> 127.0.0.1:8080
+/uploads -> var/uploads
+/nginx_status -> loopback only
+```
+
+Start/stop Nginx independently (the backend must already be ready):
+
+```bash
+./scripts/start_nginx.sh
+./scripts/stop_nginx.sh
+```
+
+If no system `nginx` exists, `start_nginx.sh` downloads `nginx-core` and
+`nginx-common` packages with `apt-get download` and extracts them into
+`.deps/nginx-root`; it does not use sudo. The generated config is
+`var/nginx/nginx.conf`, and `stop_all.sh` stops it through its PID file.
+
+Local Nginx is HTTP on port 8088; the self-signed/TLS production example is
+`deploy/nginx/imagenote-tls.conf.example`. `server.trusted_proxy_ip=127.0.0.1`
+makes the backend trust Nginx's `X-Real-IP`, so login rate limiting and access
+logs retain the real client IP.
 
 ## Manual server startup
 
@@ -116,9 +153,11 @@ closed if Redis is unavailable. See `docs/api/identity.md`,
 `docs/database/identity-schema.md` and `docs/adr/0007-login-rate-limiting.md`.
 
 Media image limit is 10 MiB. The example `server.max_body_size` must be raised
-to cover multipart overhead (currently 12 MiB). Nginx should serve `/uploads/*`
-directly from `storage.root`; see `deploy/nginx/imagenote.conf.example`. Image
-binaries are not streamed by bRPC. See `docs/api/media.md` and
+to cover multipart overhead (currently 12 MiB). In local development, the Vite
+dev server serves `/uploads/*` through its dev middleware; production uses
+Nginx directly from `storage.root` (see
+`deploy/nginx/imagenote.conf.example`). Image binaries are not streamed by
+bRPC. See `docs/api/media.md` and
 `docs/database/media-schema.md`.
 
 `Application` owns MySQL/Redis/LocalFileStorage and shuts the storage executor

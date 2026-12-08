@@ -1,9 +1,11 @@
 #include <gtest/gtest.h>
+#include <unistd.h>
 
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "platform/config/app_config.h"
 #include "platform/logging/logger.h"
@@ -84,6 +86,7 @@ class MigrationStoreIntegrationTest : public ::testing::Test {
     ASSERT_TRUE(created.ok()) << created.error().detail;
     client_ = std::move(created).value();
     ASSERT_TRUE(client_->Ping().ok());
+    table_ = "schema_migrations_test_" + std::to_string(::getpid());
     Cleanup();
   }
 
@@ -95,16 +98,17 @@ class MigrationStoreIntegrationTest : public ::testing::Test {
 
   void Cleanup() {
     client_->Query("DROP TABLE IF EXISTS imagenote_migration_fixture");
-    client_->Query("DROP TABLE IF EXISTS schema_migrations");
+    client_->Query("DROP TABLE IF EXISTS " + table_);
   }
 
   MySqlTestEnv env_;
   NoopLogger logger_;
   std::unique_ptr<MySqlClient> client_;
+  std::string table_;
 };
 
 TEST_F(MigrationStoreIntegrationTest, AppliesFixturesAndIsIdempotent) {
-  MySqlMigrationStore store(*client_);
+  MySqlMigrationStore store(*client_, table_);
   MigrationRunner runner(store, logger_);
   const std::filesystem::path fixtures(IMAGENOTE_MIGRATIONS_FIXTURE_DIR);
 

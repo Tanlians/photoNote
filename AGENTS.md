@@ -30,6 +30,9 @@ source ./env.sh
 ./scripts/smoke_interaction.sh     # local MySQL/Redis; comments/likes/cascade
 ./scripts/format_check.sh          # clang-format --dry-run --Werror; exits 2 if unavailable
 ./scripts/start_all.sh             # start MySQL, Redis, backend and Vite
+./scripts/start_all.sh --with-nginx  # also serve dist/API/uploads via Nginx :8088
+./scripts/start_nginx.sh           # user-local Nginx only; backend must be ready
+./scripts/stop_nginx.sh            # stop the local Nginx
 ./scripts/stop_all.sh              # stop the stack; --keep-deps keeps MySQL/Redis
 ./scripts/health_snapshot.sh       # health, bRPC, MySQL, Redis and host snapshot
 ./scripts/load_test.py             # HTTP load test (read/me/detail/interactions/upload)
@@ -37,6 +40,9 @@ source ./env.sh
 ./scripts/soak_test.sh             # 4-hour soak profile with RSS/socket samples
 ./scripts/backup.sh                # MySQL dump + uploads archive + checksums
 ./scripts/restore.sh --from DIR --yes  # destructive restore drill
+./scripts/media_storage_tool.py check  # DB vs storage integrity
+./scripts/media_storage_tool.py migrate-keys [--apply]
+./scripts/media_storage_tool.py backfill-checksums [--apply]
 
 cd frontend
 npm install
@@ -107,6 +113,9 @@ ctest --test-dir build --output-on-failure -L unit
 - Performance-sensitive list queries must batch-load related rows; do not add
   per-item MySQL queries on a page. The notes list uses one `IN (...)` query for
   `note_media`; keep that property when changing list repositories.
+- Media object keys may carry one of `jpg/png/gif/webp`; new uploads must set
+  `sha256` and `storage_schema_version=2`. Do not put image bytes in MySQL.
+  Use `scripts/media_storage_tool.py check` before/after storage migrations.
 - Backups combine a consistent MySQL dump and a separate uploads archive.
   Restore is destructive and requires `--yes`; verify `SHA256SUMS` first.
   Load-test results are local baselines, not capacity promises.

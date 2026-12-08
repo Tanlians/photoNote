@@ -54,3 +54,6 @@
   hardening phase.
 - Follow-ups: orphan/deleting cleanup job, EXIF stripping, reference checks
   with Note, upload rate limits, Nginx production config.
+- Phase 7 supersedes the legacy extensionless key detail: see
+  `docs/adr/0011-media-storage-integrity.md` for object-key extensions,
+  SHA-256 and storage-schema versions.

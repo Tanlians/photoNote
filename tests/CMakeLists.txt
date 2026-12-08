@@ -80,6 +80,9 @@ target_link_libraries(query_string_test PRIVATE imagenote_delivery_http)
 imagenote_add_unit_test(gateway_core_test unit/delivery/gateway_core_test.cpp)
 target_link_libraries(gateway_core_test PRIVATE imagenote_delivery_http)
 
+imagenote_add_unit_test(client_ip_test unit/delivery/client_ip_test.cpp)
+target_link_libraries(client_ip_test PRIVATE imagenote_delivery_http)
+
 imagenote_add_unit_test(health_handler_test unit/delivery/health_handler_test.cpp)
 target_link_libraries(health_handler_test PRIVATE imagenote_delivery_http)
 

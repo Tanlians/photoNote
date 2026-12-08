@@ -6,6 +6,7 @@
 #include <string>
 
 #include "modules/media/domain/media_object.h"
+#include "modules/media/ports/content_hasher.h"
 #include "modules/media/ports/media_repository.h"
 #include "modules/media/ports/media_storage.h"
 #include "shared/ports/clock.h"
@@ -24,14 +25,15 @@ struct UploadImageRequest {
 
 class UploadImage {
  public:
-  UploadImage(IMediaRepository& repository, IMediaStorage& storage, IRandom& random, IClock& clock,
-              std::uint64_t max_bytes);
+  UploadImage(IMediaRepository& repository, IMediaStorage& storage, IContentHasher& hasher,
+              IRandom& random, IClock& clock, std::uint64_t max_bytes);
 
   Result<MediaView> Execute(const UploadImageRequest& request) const;
 
  private:
   IMediaRepository& repository_;
   IMediaStorage& storage_;
+  IContentHasher& hasher_;
   IRandom& random_;
   IClock& clock_;
   std::uint64_t max_bytes_;

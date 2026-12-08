@@ -51,6 +51,7 @@ class GetMediaReference;
 class LocalMediaStorage;
 class MediaHandlers;
 class MySqlMediaRepository;
+class OpenSslContentHasher;
 class UploadImage;
 }  // namespace media
 
@@ -132,6 +133,7 @@ class Application {
 
   std::unique_ptr<media::MySqlMediaRepository> media_repository_;
   std::unique_ptr<media::LocalMediaStorage> media_storage_;
+  std::unique_ptr<media::OpenSslContentHasher> content_hasher_;
   std::unique_ptr<media::UploadImage> upload_image_;
   std::unique_ptr<media::GetImage> get_image_;
   std::unique_ptr<media::GetMediaReference> get_media_reference_;

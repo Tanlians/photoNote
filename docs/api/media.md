@@ -4,7 +4,8 @@ All endpoints use the Phase 1 envelope and request-id contract. Authentication
 uses `Authorization: Bearer <token>`.
 
 Binary image files are **not** served by bRPC. The API returns a URL served by
-Nginx (or later object storage) from the configured storage root.
+the local Vite `/uploads` middleware in development, and by Nginx or object
+storage in production, from the configured storage root.
 
 ## Image object
 
@@ -13,12 +14,16 @@ Nginx (or later object storage) from the configured storage root.
 ```json
 {
   "id": 1,
-  "url": "http://127.0.0.1:8080/uploads/ab/cd/0123456789abcdef0123456789ab",
+  "url": "http://127.0.0.1:5173/uploads/ab/cd/0123456789abcdef0123456789ab.jpg",
   "mime_type": "image/jpeg",
   "size_bytes": 12345,
   "created_at": "2026-12-07T12:00:00Z"
 }
 ```
+
+New object keys include the image extension so Nginx/Vite can return the correct
+`Content-Type`. `sha256` and `storage_schema_version` are internal metadata and
+are not exposed in the public image JSON.
 
 ## POST /api/v1/images/upload
 
@@ -51,6 +56,26 @@ Public metadata. Does not stream the image bytes.
 
 Success: `200` with the image object. Errors: `400` invalid id, `404` not found
 or deleted.
+
+## Image download
+
+`data.image.url` is both the display and download source. The browser fetches
+the binary directly from Nginx/static storage; bRPC deliberately does not proxy
+image bytes. The web client uses a blob download so the saved filename is
+`imagenote-<media_id>.<extension>` and remains same-origin for `/uploads/*`
+URLs.
+
+Integrity tooling:
+
+```bash
+scripts/media_storage_tool.py check
+scripts/media_storage_tool.py migrate-keys [--apply]
+scripts/media_storage_tool.py backfill-checksums [--apply]
+```
+
+Do not add a bRPC `/download` endpoint for image bytes. If a server-controlled
+attachment header is required later, implement it in Nginx or object storage,
+not in the application gateway.
 
 ## DELETE /api/v1/images/{media_id}
 

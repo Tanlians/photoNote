@@ -63,7 +63,9 @@ Result<std::unique_ptr<LocalFileStorage>> LocalFileStorage::Create(const Storage
                      "worker threads and queue capacity must be positive"));
   }
 
-  const Status root_created = fs.CreateDirectories(config.root, 0750);
+  // Public image objects are served by Nginx as a separate user. Keep write
+  // permission owner-only while allowing other users to traverse/read.
+  const Status root_created = fs.CreateDirectories(config.root, 0755);
   if (!root_created.ok()) {
     return Result<std::unique_ptr<LocalFileStorage>>::Err(root_created.error());
   }
@@ -186,7 +188,7 @@ void LocalFileStorage::DoPut(ObjectKey key, std::string bytes, PutCallback done)
     return;
   }
 
-  const Status parent_created = fs_.CreateDirectories(final_path.parent_path(), 0750);
+  const Status parent_created = fs_.CreateDirectories(final_path.parent_path(), 0755);
   if (!parent_created.ok()) {
     fail(parent_created.error());
     return;
@@ -205,7 +207,9 @@ void LocalFileStorage::DoPut(ObjectKey key, std::string bytes, PutCallback done)
   }
   temporary = tmp_dir_ / HexEncode(random_bytes.value());
 
-  auto opened = fs_.OpenExclusive(temporary, 0600);
+  // Object bytes are public by URL and must be readable by Nginx. Group/other
+  // write access stays off; the temporary directory itself remains 0700.
+  auto opened = fs_.OpenExclusive(temporary, 0644);
   if (!opened.ok()) {
     fail(opened.error());
     return;

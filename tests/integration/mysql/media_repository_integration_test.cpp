@@ -135,6 +135,8 @@ class MediaRepositoryIntegrationTest : public ::testing::Test {
     object.mime_type = "image/png";
     object.original_filename = "photo.png";
     object.size_bytes = 123;
+    object.sha256 = std::string(64, 'a');
+    object.storage_schema_version = 2;
     object.status = MediaStatus::kActive;
     object.created_at = now;
     object.updated_at = now;
@@ -216,6 +218,8 @@ TEST_F(MediaRepositoryIntegrationTest, CreateFindMarkDeletingAndDelete) {
   ASSERT_TRUE(found.value().has_value());
   EXPECT_EQ(found.value()->owner_user_id, owner_id_);
   EXPECT_EQ(found.value()->mime_type, "image/png");
+  EXPECT_EQ(found.value()->sha256, std::string(64, 'a'));
+  EXPECT_EQ(found.value()->storage_schema_version, 2u);
   ASSERT_TRUE(found.value()->object_key.has_value());
 
   const auto updated = std::chrono::system_clock::now();

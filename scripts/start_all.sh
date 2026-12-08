@@ -24,10 +24,11 @@ FRONTEND_DIR="${ROOT}/frontend"
 FRONTEND_HOST="${IMAGENOTE_FRONTEND_HOST:-0.0.0.0}"
 FRONTEND_PORT="${IMAGENOTE_FRONTEND_PORT:-5173}"
 BACKEND_PORT=8080
+WITH_NGINX=false
 
 usage() {
   cat <<'EOF'
-Usage: scripts/start_all.sh [--host <address>]
+Usage: scripts/start_all.sh [--host <address>] [--with-nginx]
 
 Starts MySQL, Redis, the bRPC backend and the Vite dev server, skipping any
 service that is already listening. The frontend listens on 0.0.0.0 by default
@@ -35,6 +36,7 @@ so it can be opened from another machine on the LAN.
 
 Options:
   --host <address>  Vite bind address (default: 0.0.0.0, env IMAGENOTE_FRONTEND_HOST)
+  --with-nginx      Also build frontend/dist and start local Nginx on :8088
   -h, --help        Show this help
 EOF
 }
@@ -48,6 +50,10 @@ while [[ $# -gt 0 ]]; do
       }
       FRONTEND_HOST="$2"
       shift 2
+      ;;
+    --with-nginx)
+      WITH_NGINX=true
+      shift
       ;;
     -h | --help)
       usage
@@ -286,6 +292,9 @@ start_mysql
 start_redis
 start_backend
 start_frontend
+if [[ "${WITH_NGINX}" == "true" ]]; then
+  "${ROOT}/scripts/start_nginx.sh"
+fi
 
 PUBLIC_URL="$(sed -n 's/^storage.public_base_url=//p' "${CONFIG}" | tail -n 1)"
 LAN_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"

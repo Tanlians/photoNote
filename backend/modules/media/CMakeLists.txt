@@ -32,7 +32,8 @@ imagenote_enable_warnings(imagenote_media_application)
 add_library(imagenote_media_infrastructure STATIC
   infrastructure/local_media_storage.cpp
   infrastructure/mysql_mapping.cpp
-  infrastructure/mysql_media_repository.cpp)
+  infrastructure/mysql_media_repository.cpp
+  infrastructure/openssl_content_hasher.cpp)
 
 target_include_directories(imagenote_media_infrastructure
   PUBLIC

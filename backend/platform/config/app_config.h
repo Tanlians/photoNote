@@ -18,6 +18,9 @@ struct ServerConfig {
   int idle_timeout_sec = 60;
   uint64_t max_body_size = 1 << 20;
   std::string pid_file;
+  // Empty disables X-Real-IP trust. Set to the proxy's source IP (127.0.0.1
+  // for same-host Nginx) to preserve the real client IP in logs/rate limits.
+  std::string trusted_proxy_ip;
 };
 
 struct MySqlConfig {

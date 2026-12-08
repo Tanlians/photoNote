@@ -71,6 +71,7 @@ TEST(ConfigLoaderTest, AppConfigDefaultsMatchContract) {
   EXPECT_EQ(config.server.idle_timeout_sec, 60);
   EXPECT_EQ(config.server.max_body_size, 1u << 20);
   EXPECT_TRUE(config.server.pid_file.empty());
+  EXPECT_TRUE(config.server.trusted_proxy_ip.empty());
 
   EXPECT_EQ(config.mysql.host, "127.0.0.1");
   EXPECT_EQ(config.mysql.port, 3306);
@@ -142,6 +143,7 @@ TEST(ConfigLoaderTest, ParsesEveryKeyAndAppliesMysqlPasswordFromEnv) {
                            "server.idle_timeout_sec=120\n"
                            "server.max_body_size=2048\n"
                            "server.pid_file=/tmp/imagenote.pid\n"
+                           "server.trusted_proxy_ip=127.0.0.1\n"
                            "mysql.host=db.local\n"
                            "mysql.port=3307\n"
                            "mysql.connection_type=pooled\n"
@@ -175,6 +177,7 @@ TEST(ConfigLoaderTest, ParsesEveryKeyAndAppliesMysqlPasswordFromEnv) {
   EXPECT_EQ(config.server.idle_timeout_sec, 120);
   EXPECT_EQ(config.server.max_body_size, 2048u);
   EXPECT_EQ(config.server.pid_file, "/tmp/imagenote.pid");
+  EXPECT_EQ(config.server.trusted_proxy_ip, "127.0.0.1");
 
   EXPECT_EQ(config.mysql.host, "db.local");
   EXPECT_EQ(config.mysql.port, 3307);

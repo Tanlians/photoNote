@@ -13,6 +13,7 @@ target_link_libraries(imagenote_gateway_proto
     protobuf::libprotobuf)
 
 add_library(imagenote_delivery_http STATIC
+  client_ip.cpp
   gateway_core.cpp
   gateway_service.cpp
   handlers/health_handler.cpp

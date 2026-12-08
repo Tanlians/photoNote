@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import type { Note } from '@/api/types'
 import { useMediaStore } from '@/stores/media'
 import { useUsersStore } from '@/stores/users'
+import { mediaDisplayUrl } from '@/utils/download'
 import { excerpt, formatDate, initials } from '@/utils/format'
 
 const props = defineProps<{ note: Note }>()
@@ -10,7 +11,10 @@ const users = useUsersStore()
 const media = useMediaStore()
 
 const firstMediaId = computed(() => props.note.media_ids[0])
-const coverUrl = computed(() => (firstMediaId.value ? media.url(firstMediaId.value) : ''))
+const coverUrl = computed(() => {
+  const url = firstMediaId.value ? media.url(firstMediaId.value) : ''
+  return url ? mediaDisplayUrl(url, window.location.origin) : ''
+})
 const authorName = computed(() => users.displayName(props.note.author_user_id))
 
 watch(

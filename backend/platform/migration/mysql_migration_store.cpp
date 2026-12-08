@@ -12,8 +12,8 @@
 namespace imagenote {
 namespace {
 
-constexpr char kSchemaTableDdl[] =
-    "CREATE TABLE IF NOT EXISTS schema_migrations ("
+constexpr char kSchemaTableSuffix[] =
+    " ("
     "version BIGINT UNSIGNED NOT NULL,"
     "name VARCHAR(191) NOT NULL,"
     "checksum CHAR(64) NOT NULL,"
@@ -23,13 +23,17 @@ constexpr char kSchemaTableDdl[] =
     "UNIQUE KEY uk_schema_migrations_name (name)"
     ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci";
 
-constexpr char kListAppliedSql[] =
-    "SELECT version, name, checksum FROM schema_migrations ORDER BY version";
-
-constexpr char kInsertAppliedSql[] =
-    "INSERT INTO schema_migrations(version, name, checksum, execution_ms) VALUES (?, ?, ?, ?)";
-
 constexpr char kLockName[] = "imagenote_migrate";
+
+bool ValidTableName(const std::string& name) {
+  if (name.empty() || name.size() > 64) return false;
+  for (const char c : name) {
+    const bool ok =
+        (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
+    if (!ok) return false;
+  }
+  return true;
+}
 
 Error StoreError(std::string message, std::string detail) {
   return Error{ErrorCode::kUnavailable, std::move(message), std::move(detail), ""};
@@ -41,7 +45,11 @@ Status ToStatus(const Result<MySqlResult>& result) {
 
 }  // namespace
 
-MySqlMigrationStore::MySqlMigrationStore(IMySqlClient& client) : client_(client) {
+MySqlMigrationStore::MySqlMigrationStore(IMySqlClient& client, std::string table_name)
+    : client_(client), table_name_(std::move(table_name)) {
+  if (!ValidTableName(table_name_)) {
+    table_name_ = "schema_migrations";
+  }
 }
 
 MySqlMigrationStore::~MySqlMigrationStore() {
@@ -51,11 +59,13 @@ MySqlMigrationStore::~MySqlMigrationStore() {
 }
 
 Status MySqlMigrationStore::EnsureSchemaTable() {
-  return ToStatus(client_.Query(kSchemaTableDdl));
+  return ToStatus(
+      client_.Query(std::string("CREATE TABLE IF NOT EXISTS ") + table_name_ + kSchemaTableSuffix));
 }
 
 Result<std::vector<AppliedMigration>> MySqlMigrationStore::ListApplied() {
-  auto result = client_.Query(kListAppliedSql);
+  auto result =
+      client_.Query("SELECT version, name, checksum FROM " + table_name_ + " ORDER BY version");
   if (!result.ok()) {
     return Result<std::vector<AppliedMigration>>::Err(result.error());
   }
@@ -93,7 +103,9 @@ Status MySqlMigrationStore::Apply(const MigrationFile& file, std::string_view sq
 
   std::vector<MySqlParam> params{static_cast<uint64_t>(file.version), file.name, file.checksum,
                                  static_cast<int64_t>(elapsed.count())};
-  const auto recorded = client_.Execute(kInsertAppliedSql, params);
+  const auto recorded = client_.Execute(
+      "INSERT INTO " + table_name_ + "(version, name, checksum, execution_ms) VALUES (?, ?, ?, ?)",
+      params);
   if (!recorded.ok()) {
     return Status::Err(recorded.error());
   }

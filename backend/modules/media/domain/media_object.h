@@ -23,6 +23,11 @@ struct MediaObject {
   std::string mime_type;
   std::string original_filename;
   std::uint64_t size_bytes = 0;
+  // Lowercase SHA-256 of the stored bytes. Empty for rows created before the
+  // Phase 7 integrity migration; backfill with scripts/media_integrity_check.py.
+  std::string sha256;
+  // 1 = extensionless legacy keys, 2 = key with image extension.
+  std::uint32_t storage_schema_version = 1;
   MediaStatus status = MediaStatus::kActive;
   std::chrono::system_clock::time_point created_at{};
   std::chrono::system_clock::time_point updated_at{};

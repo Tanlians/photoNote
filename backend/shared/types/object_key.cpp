@@ -11,11 +11,28 @@
 namespace imagenote {
 namespace {
 
-constexpr std::size_t kKeyLength = 34;
+constexpr std::size_t kCoreLength = 34;
+constexpr std::size_t kMaxExtensionLength = 8;
 constexpr std::size_t kRandomByteCount = 16;
 
 bool IsLowerHex(char c) {
   return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+}
+
+bool IsLowerAlphanumeric(char c) {
+  return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z');
+}
+
+bool IsValidExtension(std::string_view extension) {
+  if (extension.empty() || extension.size() > kMaxExtensionLength) {
+    return false;
+  }
+  for (const char c : extension) {
+    if (!IsLowerAlphanumeric(c)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 std::string HexEncode(std::string_view bytes) {
@@ -37,11 +54,11 @@ Error InvalidObjectKey(std::string detail) {
 }  // namespace
 
 Result<ObjectKey> ObjectKey::Parse(std::string_view text) {
-  if (text.size() != kKeyLength) {
+  if (text.size() < kCoreLength || text.size() > kCoreLength + 1 + kMaxExtensionLength) {
     return Result<ObjectKey>::Err(InvalidObjectKey("unexpected key length"));
   }
 
-  for (std::size_t i = 0; i < text.size(); ++i) {
+  for (std::size_t i = 0; i < kCoreLength; ++i) {
     if (i == 2 || i == 5) {
       if (text[i] != '/') {
         return Result<ObjectKey>::Err(InvalidObjectKey("missing path separator"));
@@ -53,10 +70,23 @@ Result<ObjectKey> ObjectKey::Parse(std::string_view text) {
     }
   }
 
+  if (text.size() > kCoreLength) {
+    if (text[kCoreLength] != '.') {
+      return Result<ObjectKey>::Err(InvalidObjectKey("missing extension separator"));
+    }
+    if (!IsValidExtension(text.substr(kCoreLength + 1))) {
+      return Result<ObjectKey>::Err(InvalidObjectKey("invalid extension"));
+    }
+  }
+
   return Result<ObjectKey>::Ok(ObjectKey(std::string(text)));
 }
 
-Result<ObjectKey> ObjectKey::Generate(IRandom& random) {
+Result<ObjectKey> ObjectKey::Generate(IRandom& random, std::string_view extension) {
+  if (!extension.empty() && !IsValidExtension(extension)) {
+    return Result<ObjectKey>::Err(InvalidObjectKey("invalid extension"));
+  }
+
   auto bytes = random.Bytes(kRandomByteCount);
   if (!bytes.ok()) {
     return Result<ObjectKey>::Err(bytes.error());
@@ -70,12 +100,16 @@ Result<ObjectKey> ObjectKey::Generate(IRandom& random) {
 
   const std::string hex = HexEncode(raw);
   std::string key;
-  key.reserve(kKeyLength);
+  key.reserve(kCoreLength + (extension.empty() ? 0 : 1 + extension.size()));
   key.append(hex, 0, 2);
   key.push_back('/');
   key.append(hex, 2, 2);
   key.push_back('/');
   key.append(hex, 4, 28);
+  if (!extension.empty()) {
+    key.push_back('.');
+    key.append(extension);
+  }
   return Parse(key);
 }
 

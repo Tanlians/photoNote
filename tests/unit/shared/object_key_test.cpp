@@ -35,10 +35,27 @@ TEST(ObjectKeyTest, GenerateProducesCanonicalLowercaseHexKey) {
   }
 }
 
+TEST(ObjectKeyTest, GenerateProducesKeyWithExtension) {
+  FakeRandom random;
+  const auto result = ObjectKey::Generate(random, "png");
+  ASSERT_TRUE(result.ok()) << result.error().detail;
+  const std::string& key = result.value().value();
+  EXPECT_EQ(key.size(), 38u);
+  EXPECT_EQ(key.substr(34), ".png");
+  EXPECT_TRUE(ObjectKey::Parse(key).ok());
+}
+
 TEST(ObjectKeyTest, ParseAcceptsCanonicalKey) {
   const auto result = ObjectKey::Parse(kValidKey);
   ASSERT_TRUE(result.ok());
   EXPECT_EQ(result.value().value(), kValidKey);
+}
+
+TEST(ObjectKeyTest, ParseAcceptsKeyWithExtension) {
+  const std::string key = std::string(kValidKey) + ".webp";
+  const auto result = ObjectKey::Parse(key);
+  ASSERT_TRUE(result.ok());
+  EXPECT_EQ(result.value().value(), key);
 }
 
 TEST(ObjectKeyTest, ParseRejectsInvalidKeys) {
@@ -55,17 +72,21 @@ TEST(ObjectKeyTest, ParseRejectsInvalidKeys) {
 
   const std::string cases[] = {
       "",
-      "0123456789abcdef0123456789abcdef",     // no separators
-      "01/23/0123456789abcdef0123456789a",    // 33 characters
-      "01/23/0123456789abcdef0123456789abc",  // 35 characters
-      "01/23/0123456789abcdef0123456789a/",   // trailing slash
-      "01/23/45/0123456789abcdef01234567",    // extra segment
-      "012/3/0123456789abcdef0123456789",     // wrong segment sizes
-      "../23/0123456789abcdef0123456789ab",   // dot-dot first segment
-      "01/../0123456789abcdef0123456789ab",   // dot-dot middle segment
-      ".1/23/0123456789abcdef0123456789ab",   // leading dot
-      "01/2./0123456789abcdef0123456789ab",   // trailing dot
-      "01/23/....456789abcdef0123456789ab",   // dots in filename
+      "0123456789abcdef0123456789abcdef",      // no separators
+      "01/23/0123456789abcdef0123456789a",     // 33 characters
+      "01/23/0123456789abcdef0123456789abc",   // 35 characters
+      "01/23/0123456789abcdef0123456789a/",    // trailing slash
+      "01/23/45/0123456789abcdef01234567",     // extra segment
+      "012/3/0123456789abcdef0123456789",      // wrong segment sizes
+      "../23/0123456789abcdef0123456789ab",    // dot-dot first segment
+      "01/../0123456789abcdef0123456789ab",    // dot-dot middle segment
+      ".1/23/0123456789abcdef0123456789ab",    // leading dot
+      "01/2./0123456789abcdef0123456789ab",    // trailing dot
+      "01/23/....456789abcdef0123456789ab",    // dots in filename
+      std::string(kValidKey) + ".",            // empty extension
+      std::string(kValidKey) + ".PNG",         // uppercase extension
+      std::string(kValidKey) + ".p/ng",        // path separator in extension
+      std::string(kValidKey) + ".toolongext",  // extension too long
       with_uppercase,
       with_backslash,
       with_nul,
@@ -76,6 +97,18 @@ TEST(ObjectKeyTest, ParseRejectsInvalidKeys) {
     EXPECT_FALSE(result.ok()) << "candidate length: " << candidate.size();
     if (!result.ok()) {
       EXPECT_EQ(result.error().code, ErrorCode::kInvalidArgument);
+    }
+  }
+}
+
+TEST(ObjectKeyTest, GenerateRejectsInvalidExtension) {
+  FakeRandom random;
+  for (const char* extension : {"PNG", "p/ng", "", "toolongext"}) {
+    const auto result = ObjectKey::Generate(random, extension);
+    if (std::string_view(extension).empty()) {
+      EXPECT_TRUE(result.ok());
+    } else {
+      EXPECT_FALSE(result.ok()) << extension;
     }
   }
 }

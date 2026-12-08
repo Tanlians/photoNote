@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 
+#include "delivery/http/client_ip.h"
 #include "delivery/http/gateway_core.h"
 
 namespace imagenote {
@@ -43,7 +44,8 @@ std::string Lowercase(std::string text) {
 
 }  // namespace
 
-GatewayService::GatewayService(GatewayCore& core) : core_(core) {
+GatewayService::GatewayService(GatewayCore& core, std::string trusted_proxy_ip)
+    : core_(core), trusted_proxy_ip_(std::move(trusted_proxy_ip)) {
 }
 
 void GatewayService::default_method(google::protobuf::RpcController* controller_base,
@@ -66,7 +68,8 @@ void GatewayService::default_method(google::protobuf::RpcController* controller_
   if (!http_request.content_type().empty()) {
     request.headers["content-type"] = http_request.content_type();
   }
-  request.client_ip = butil::ip2str(controller->remote_side().ip).c_str();
+  const std::string remote_ip = butil::ip2str(controller->remote_side().ip).c_str();
+  request.client_ip = ResolveClientIp(remote_ip, request.headers, trusted_proxy_ip_);
 
   const HttpResponse response = core_.Handle(std::move(request));
 

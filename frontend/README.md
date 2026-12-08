@@ -7,6 +7,9 @@ Vue 3 + TypeScript + Vite client for the ImageNote bRPC backend.
 - Vue 3 (`<script setup>`), Vue Router 4, Pinia
 - TypeScript 5.7, Vite 6
 - Vitest 3 for unit tests
+- Pixel visual theme inspired by
+  [Pixelium Design](https://github.com/shika-works/pixelium-design), using the
+  bundled Fusion Pixel font (SIL OFL 1.1; see `public/fonts/README.md`)
 
 ## Development
 
@@ -16,6 +19,11 @@ Vite server:
 ```bash
 ./scripts/start_all.sh
 ```
+
+Add `--with-nginx` to also serve the production build through the project-local
+Nginx on `http://127.0.0.1:8088`; Vite remains available for HMR on `:5173`.
+The ready-made image URLs are normalized to `/uploads/*` by the frontend, so
+both origins serve images correctly.
 
 Stop them with `./scripts/stop_all.sh` (or `--keep-deps` to leave MySQL/Redis
 running). The manual frontend-only workflow is below.
@@ -39,6 +47,7 @@ Set the backend’s image base URL accordingly in `config/imagenote.conf`:
 storage.public_base_url=http://127.0.0.1:5173/uploads
 ```
 
+The Vite dev server (not Nginx) serves `/uploads/*` during local development.
 Production must point this at the Nginx origin instead; image bytes are served
 by Nginx/static storage, never by bRPC. See
 `deploy/nginx/imagenote.conf.example`.
@@ -60,7 +69,7 @@ npm run preview    # preview the built bundle
 | `/` | latest notes feed | public |
 | `/login`, `/register` | authentication | guest only |
 | `/notes/new` | composer | required |
-| `/notes/:id` | note detail, images, likes, comments | public (writes require login) |
+| `/notes/:id` | note detail, images, image download, likes, comments | public (writes require login) |
 | `/notes/:id/edit` | composer in edit mode | required |
 | `/users/:id` | profile and user notes | public |
 | `/*` | not found | public |
@@ -80,12 +89,15 @@ authentication.
   cache author and image lookups used by cards and grids.
 - Uploads use `XMLHttpRequest` to expose progress, then the note is created
   with ordered `media_ids`.
+- Note-detail images include a “下载原图” action. It fetches the static
+  `/uploads/*` URL as a blob and saves it as `imagenote-<id>.<ext>`; image bytes
+  are not proxied through bRPC.
 
 ## Tests
 
-Vitest currently covers envelope handling and formatting helpers. Component and
-end-to-end tests are not included in Phase 6; the main flows are exercised by
-the backend smoke scripts and manual browser checks.
+Vitest currently covers envelope handling, formatting helpers and image-download
+helpers. Component and end-to-end tests are not included; the main flows are
+exercised by the backend smoke scripts and manual browser checks.
 
 ## Known limitations
 

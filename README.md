@@ -12,7 +12,7 @@ ImageNote 是一个图片笔记社区：用户上传图片、发布图文笔记�
 - Phase 4：Note 笔记 CRUD、游标分页、图片关联
 - Phase 5：Interaction 评论、点赞、互动统计
 - Phase 6：Vue 前端
-- Phase 7：登录限频、维护清理、N+1 优化、压测/健康快照/备份恢复工具
+- Phase 7：登录限频、维护清理、N+1 优化、媒体 key/校验和完整性、压测/健康快照/备份恢复工具
 
 > 本 README 同时作为编译、运行和运维入口。更细的 API、数据库和设计文档在
 > [`docs/`](docs/) 下。
@@ -55,6 +55,44 @@ source ./env.sh
 
 `start_all.sh` 会按需编译后端、安装前端依赖，并跳过已经运行的服务。首次使用新数据库时，还需要先执行数据库迁移（见第 8.2 节）。
 
+默认启动的是 Vite 开发链路：
+
+```text
+浏览器 :5173
+  ├── /        → Vite 开发服务器
+  ├── /api/    → Vite 代理 → bRPC :8080
+  └── /uploads → Vite 开发中间件 → var/uploads
+```
+
+也可以同时启动项目内用户态 Nginx：
+
+```bash
+./scripts/start_all.sh --with-nginx
+```
+
+Nginx 监听 `8088`，实际链路：
+
+```text
+浏览器 :8088 → Nginx
+  ├── /        → frontend/dist
+  ├── /api/    → 127.0.0.1:8080 bRPC
+  ├── /healthz → bRPC
+  ├── /readyz  → bRPC
+  └── /uploads → var/uploads
+```
+
+当前系统没有通过 sudo 安装 Nginx；`start_nginx.sh` 会按需把 Ubuntu 的
+`nginx-core`/`nginx-common` 包解压到 `.deps/nginx-root`，无需 root。Nginx 配置生成在
+`var/nginx/nginx.conf`，日志在 `var/log/imagenote/nginx-*.log`。
+
+Vite 仍可用于热更新（`:5173`），Nginx（`:8088`）用于验证生产式的静态文件、API 反代、
+uploads 和限流。前端会把 `/uploads/*` 图片 URL 归一化为当前页面同源路径，因此
+`:5173` 和 `:8088` 两个入口都能正常显示图片。生产 TLS 示例仍在 `deploy/nginx/`，
+不会被 `start_all.sh` 自动部署。
+
+`server.trusted_proxy_ip=127.0.0.1` 让后端只信任本机 Nginx 发来的 `X-Real-IP`，
+因此 Nginx 模式下访问日志和登录限频仍使用真实客户端 IP。
+
 ---
 
 ## 2. 技术栈
@@ -66,9 +104,10 @@ source ./env.sh
 | 构建 | CMake 3.16+（本机 3.22.1）、Ninja |
 | 数据库 | MySQL 8.0.46（本地用户态实例，端口 3307） |
 | 缓存 | Redis 8.x（127.0.0.1:6379） |
-| 对象存储 | 本地文件系统 `LocalFileStorage`，生产由 Nginx 提供 `/uploads/*` |
+| 对象存储 | 本地文件系统 `LocalFileStorage`；开发由 Vite `/uploads` 提供，生产由 Nginx 提供 |
 | 测试 | GoogleTest 1.11、CTest、HTTP smoke 脚本 |
 | 前端 | Vue 3.5、TypeScript 5.7、Vite 6、Vue Router 4、Pinia 2 |
+| 前端视觉 | Pixelium Design 风格的像素主题 + Fusion Pixel 字体（SIL OFL 1.1） |
 | 前端测试 | Vitest 3 |
 | 压测/运维 | Python 3 标准库 HTTP 压测器、mysqlslap、bash 运维脚本 |
 
@@ -153,7 +192,7 @@ Platform        基础设施适配器
 - HTTP Handler 只解析/校验传输数据、建立上下文、调用用例、序列化响应。
 - MySQL、Redis、对象存储都是可替换 Port/Adapter。
 - MySQL 是事实来源；Redis 是可重建缓存/限频辅助存储。
-- 图片二进制走文件系统/Nginx，不经 bRPC；元数据和对象 key 存 MySQL。
+- 图片二进制走文件系统（开发由 Vite、生产由 Nginx 静态服务），不经 bRPC；元数据和对象 key 存 MySQL。
 - SQL 全部使用预编译参数，不拼接不可信输入。
 
 ### 4.2 `backend/shared/`
@@ -232,6 +271,8 @@ delivery/http/  DTO 和 Handler
 | 格式校验 | JPEG/PNG/GIF/WebP 的 MIME、扩展名、magic bytes 一致 |
 | 存储 | 服务端生成对象 key，先写临时文件再原子 rename |
 | 查询 | 返回元数据和公网 URL |
+| 下载 | 浏览器直接从 `/uploads/*` 读取原图；前端提供“下载原图”按钮，不经 bRPC |
+| 完整性 | 对象 key 带图片扩展名，元数据存 SHA-256 和存储版本；提供检查/回填/迁移工具 |
 | 删除 | 仅所有者；被笔记引用时返回 409 |
 | 清理 | `CleanupOrphanMedia` 删除超过宽限期的无引用图片 |
 
@@ -290,9 +331,16 @@ Composition Root：
 | `src/router/index.ts` | 页面路由、`requiresAuth`/`guestOnly` |
 | `src/views/` | 首页、登录、注册、发布/编辑、详情、个人主页、404 |
 | `src/components/` | Header、NoteCard、ImageGrid、StatePanel |
+| `src/pixel-theme.css` | 像素风主题覆盖；Fusion Pixel 字体、硬边框、像素网格 |
+| `public/fonts/` | Fusion Pixel 字体及 SIL OFL 1.1 许可证 |
 
 前端 Token 存 `sessionStorage` 是 Phase 6 的明确折中；XSS 风险和 HttpOnly Cookie
 迁移路径见 [`docs/adr/0006-frontend-token-storage.md`](docs/adr/0006-frontend-token-storage.md)。
+
+视觉主题参考 [Pixelium Design](https://github.com/shika-works/pixelium-design) 的像素
+设计语言，使用 Fusion Pixel 字体（SIL OFL 1.1，字体和许可证在
+`frontend/public/fonts/`）。主题覆盖集中在 `frontend/src/pixel-theme.css`，不改变
+页面结构和业务逻辑。
 
 ### 4.9 数据库
 
@@ -432,11 +480,11 @@ ctest --test-dir build --output-on-failure -L integration
 当前验证结果：
 
 ```text
-CTest：38/38
-  unit：31/31
+CTest：39/39
+  unit：32/32
   MySQL integration：6/6
   Redis integration：1/1
-前端 Vitest：2 个测试文件 / 6 个用例
+前端 Vitest：3 个测试文件 / 10 个用例
 ```
 
 ### 6.3 前端编译
@@ -654,8 +702,8 @@ npm run build
   [`deploy/nginx/imagenote.conf.example`](deploy/nginx/imagenote.conf.example)
 
 Nginx 示例包含 SPA fallback、API 反代、登录/API 限流、安全响应头、上传静态服务和
-仅本机可访问的 `stub_status`。本机没有安装 Nginx，部署前必须在目标机执行
-`nginx -t`。
+仅本机可访问的 `stub_status`。本机可通过 `scripts/start_nginx.sh` 使用用户态 Nginx
+（无需 sudo）；生产部署前仍必须在目标机执行 `nginx -t`。
 
 ---
 
@@ -714,7 +762,7 @@ Nginx 示例包含 SPA fallback、API 反代、登录/API 限流、安全响应�
 | `/login` | 登录，支持 redirect |
 | `/register` | 注册并自动登录 |
 | `/notes/new` | 发布笔记（需登录） |
-| `/notes/:id` | 详情、图片、点赞、评论 |
+| `/notes/:id` | 详情、图片、图片下载、点赞、评论 |
 | `/notes/:id/edit` | 编辑自己的笔记（需登录） |
 | `/users/:id` | 用户主页、笔记列表、编辑自己的资料 |
 | 其他 | 404 |
@@ -740,28 +788,95 @@ Token 存储说明见
 | `scripts/smoke_media.sh` | 图片上传/查询/删除/伪造图片 |
 | `scripts/smoke_note.sh` | 笔记 CRUD/分页/媒体关联 |
 | `scripts/smoke_interaction.sh` | 评论/点赞/级联 |
-| `scripts/start_all.sh` | 启动 MySQL/Redis/后端/Vite；自动构建/安装缺失依赖 |
-| `scripts/stop_all.sh` | 停止服务；`--keep-deps` 保留 MySQL/Redis |
+| `scripts/start_all.sh` | 启动 MySQL/Redis/后端/Vite；`--with-nginx` 同时启动本地 Nginx |
+| `scripts/start_nginx.sh` | 用户态 Nginx：dist、API 反代、uploads、8088 |
+| `scripts/stop_nginx.sh` | 停止项目内 Nginx |
+| `scripts/stop_all.sh` | 停止服务（含 Nginx）；`--keep-deps` 保留 MySQL/Redis |
 | `scripts/health_snapshot.sh` | 健康、bRPC、MySQL、Redis、系统快照 |
 | `scripts/load_test.py` | HTTP 压测：read/me/detail/interactions/upload |
 | `scripts/mysql_bench.sh` | mysqlslap notes 查询基准 |
 | `scripts/soak_test.sh` | soak 包装，采样 RSS/线程/socket |
 | `scripts/backup.sh` | MySQL dump + uploads + manifest + SHA256 |
 | `scripts/restore.sh` | 校验并恢复；必须 `--yes` |
+| `scripts/media_storage_tool.py` | 图片完整性检查、旧 key 迁移、SHA-256 回填 |
 
 ### 压测结果（本地 4 核 VM，作为基线）
 
 ```text
 notes 列表 100 QPS：100% 成功，p95 3ms，p99 5ms
 notes 列表 300 QPS：100% 成功，p95 3ms，p99 5ms
-notes 列表 500 QPS：100% 成功，p95 3ms，p99 5ms
+notes 列表 500 QPS：100% 成功，p95 3~4ms，p99 6~18ms
+notes 列表 800 QPS：100% 成功，p95 4ms，p99 5ms
+notes 列表 1000 QPS：100% 成功，p95 4ms，p99 6~8ms
 登录态 /me 300 QPS：100% 成功，p95 3ms，p99 5ms
 图片上传 20 QPS：100% 成功，p95 113ms，p99 166ms
 ```
 
-这是本地小数据集结果，不是生产容量承诺。最初 300 QPS 曾出现 503 和 p99 1.5s，
-原因是 notes 列表的 `note_media` N+1 查询；已在
+这是本地小数据集、同一台机器上同时运行压测客户端和后端的结果，不是生产容量承诺。
+500/800/1000 QPS 是连接池预热后的只读场景；1000 QPS 时后端 CPU 约占单核 35%，
+但压测客户端也消耗 CPU。最初 300 QPS 曾出现 503 和 p99 1.5s，原因是 notes 列表的
+`note_media` N+1 查询；已在
 [`docs/adr/0009-notes-list-batching.md`](docs/adr/0009-notes-list-batching.md) 记录修复。
+
+**冷启动风险**：服务刚启动时直接打 500 QPS，曾出现 MySQL
+`Max_used_connections=152 > max_connections=151`，导致部分请求 503；预热后恢复正常。
+生产部署应提高 MySQL `max_connections`（例如 300–500）、评估 bRPC 连接池参数，并在
+正式流量前做预热/梯度加压。
+
+### 容量评估
+
+把“用户数”换算成 QPS：
+
+```text
+活跃用户数 ≈ QPS × 每个活跃用户两次请求的平均间隔秒数
+```
+
+按每个活跃用户平均 5 秒发起一次 API 请求（浏览、刷新、点赞等混合）：
+
+| API QPS | 约活跃用户数 | 说明 |
+|---:|---:|---|
+| 100 | 500 | 保守 |
+| 300 | 1,500 | 当前 4 核 VM 推荐持续基线 |
+| 500 | 2,500 | 预热后已验证 |
+| 800 | 4,000 | 只读场景已验证 |
+| 1,000 | 5,000 | 只读小数据集上限探测，不作为生产承诺 |
+
+如果用户平均 10 秒才发一次请求，活跃用户数翻倍；纯在线/挂机用户还会更多。
+
+需要注意：
+
+- `server.max_concurrency=200` 是**同时在途请求**的硬上限，不是用户数上限；
+  压测分别使用了 64/128 个客户端连接。
+- 写路径要单独评估：图片上传 20 QPS 已验证；笔记创建、评论、点赞涉及事务和写锁，
+  未做高并发压测，不要直接套用只读 QPS。
+- HTTPS 由 Nginx 终止后，TLS 握手/加解密会增加 CPU；应重新压测，不能直接沿用
+  HTTP 数字。
+- 生产建议先按 **300 QPS 持续读**规划，500 QPS 作为有余量目标，1000 QPS 仅作为
+  只读压测参考。
+
+### HTTPS 改造
+
+可以，推荐 **Nginx 终止 TLS，bRPC 继续监听 127.0.0.1:8080 HTTP**，不要让 bRPC
+直接面对公网。
+
+仓库提供：
+
+```text
+deploy/nginx/imagenote-tls.conf.example
+```
+
+改造步骤：
+
+1. 域名 A/AAAA 记录指向服务器。
+2. 用 certbot/企业证书签发证书。
+3. 使用 TLS 示例：80 → 443 跳转、TLS 1.2/1.3、HSTS、SPA fallback、
+   `/api/` 反代、`/uploads/` 静态服务、登录/API 限流。
+4. 修改 `storage.public_base_url=https://<域名>/uploads`。
+5. 防火墙只开放 80/443；`8080`/`8081` 只允许本机或监控服务器访问。
+6. 用 Nginx 后面的 HTTPS 入口重新跑压测和健康检查。
+7. HSTS 在确认 HTTPS 正常后再开启；以后如果做 HttpOnly Cookie，必须加 `Secure`。
+
+开发环境可以继续用 Vite HTTP；生产浏览器只访问 Nginx 443，避免混合内容。
 
 ---
 
@@ -846,6 +961,8 @@ IMAGENOTE_BACKUP_REMOTE=backup-host:/srv/photoNote ./scripts/backup.sh
 | [0007](docs/adr/0007-login-rate-limiting.md) | 登录限频 |
 | [0008](docs/adr/0008-background-maintenance.md) | 后台维护和清理 |
 | [0009](docs/adr/0009-notes-list-batching.md) | notes 列表批量加载 |
+| [0011](docs/adr/0011-media-storage-integrity.md) | 媒体对象 key、SHA-256 和存储版本 |
+| [0012](docs/adr/0012-pixel-ui-theme.md) | 像素风前端主题 |
 
 ---
 

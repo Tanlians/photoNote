@@ -13,6 +13,10 @@
 
 server.port=8080
 server.internal_port=8081
+# Trust X-Real-IP only when the TCP peer is this proxy address.
+# Set to 127.0.0.1 when Nginx runs on the same host; leave empty for direct
+# clients (for example, Vite's dev proxy).
+server.trusted_proxy_ip=127.0.0.1
 server.num_threads=0
 server.max_concurrency=0
 server.idle_timeout_sec=60
