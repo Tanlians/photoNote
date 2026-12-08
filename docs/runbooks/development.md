@@ -9,7 +9,68 @@ source ./env.sh
 ./scripts/test_unit.sh
 ```
 
-## Run the server
+## One-command development stack
+
+Start all local services:
+
+```bash
+cd /home/land/lllttt/bbrpc
+./scripts/start_all.sh
+```
+
+This starts, in order, local MySQL (3307), Redis (6379), the bRPC backend and
+the Vite dev server. Services already listening are skipped. The frontend binds
+`0.0.0.0:5173` by default so it is reachable from other machines; use
+`--host 127.0.0.1` to keep it local. The script prints local/LAN URLs, image
+base URL, PID file and log locations.
+
+Required behavior:
+
+- Backend sources newer than `build/backend/app/imagenote_server` trigger
+  `scripts/build.sh` automatically.
+- Missing `config/imagenote.conf` is copied from the example; missing frontend
+  dependencies trigger `npm install`.
+- PID files: `var/run/imagenote/{backend,frontend,redis}.pid`.
+- Logs: `var/log/imagenote/{backend,frontend,redis}.log` and
+  `var/log/imagenote/mysql-start.log`.
+- MySQL/Redis are reused when already running; the script does not start a
+  second process on the same port.
+
+Stop everything:
+
+```bash
+./scripts/stop_all.sh
+```
+
+`stop_all.sh` stops the Vite frontend and backend first, then user-local MySQL
+and Redis. A Redis instance managed by `redis-server.service` is restarted by
+systemd after `SHUTDOWN`; the script detects this and prints:
+
+```text
+sudo systemctl stop redis-server
+```
+
+If you want `stop_all.sh` to manage Redis without sudo, stop the system unit
+once and let `start_all.sh` launch a project-local Redis with its own PID file:
+
+```bash
+sudo systemctl stop redis-server
+./scripts/start_all.sh
+```
+
+After that, `stop_all.sh` can stop Redis through its PID file until the system
+unit is started again.
+
+Use `--keep-deps` when MySQL/Redis are shared with other local projects:
+
+```bash
+./scripts/stop_all.sh --keep-deps
+```
+
+The script only kills processes recorded in its PID files; it never kills an
+unknown process that happens to occupy port 5173 or 8080.
+
+## Manual server startup
 
 ```bash
 source ./env.sh

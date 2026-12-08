@@ -29,6 +29,8 @@ source ./env.sh
 ./scripts/smoke_note.sh            # local MySQL/Redis; note CRUD/cursor/media association
 ./scripts/smoke_interaction.sh     # local MySQL/Redis; comments/likes/cascade
 ./scripts/format_check.sh          # clang-format --dry-run --Werror; exits 2 if unavailable
+./scripts/start_all.sh             # start MySQL, Redis, backend and Vite
+./scripts/stop_all.sh              # stop the stack; --keep-deps keeps MySQL/Redis
 
 cd frontend
 npm install
@@ -40,6 +42,13 @@ npm run build                      # typecheck + Vite production build
 Identity settings: `config/identity.conf` (optional; defaults are used when
 absent). MySQL/Redis local test services are documented in
 `docs/runbooks/development.md`; never print or commit the test password.
+
+`start_all.sh` reuses MySQL/Redis when their ports are already listening,
+builds the backend when sources are newer than the binary, installs frontend
+dependencies when missing, and stores PID files/logs under `var/run/imagenote`
+and `var/log/imagenote`. `stop_all.sh` stops tracked app processes and the
+user-local MySQL; a Redis instance controlled by `redis-server.service` cannot
+be stopped without sudo and is reported explicitly.
 
 Direct equivalents:
 

@@ -10,6 +10,16 @@ Vue 3 + TypeScript + Vite client for the ImageNote bRPC backend.
 
 ## Development
 
+From the repository root, one command starts MySQL, Redis, the backend and this
+Vite server:
+
+```bash
+./scripts/start_all.sh
+```
+
+Stop them with `./scripts/stop_all.sh` (or `--keep-deps` to leave MySQL/Redis
+running). The manual frontend-only workflow is below.
+
 Requirements: Node.js 20+ and npm. The backend gateway must listen on
 `http://127.0.0.1:8080`.
 
