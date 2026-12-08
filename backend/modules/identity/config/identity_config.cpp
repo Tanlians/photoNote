@@ -77,6 +77,20 @@ Status Apply(const KeyValueEntry& entry, IdentityConfig* config) {
     config->token_bytes = static_cast<std::size_t>(value);
     return Status::Ok();
   }
+  if (entry.key == "login.max_attempts") {
+    if (value < 1 || value > 1000) {
+      return Status::Err(EntryError(entry, "must be between 1 and 1000"));
+    }
+    config->login_max_attempts = static_cast<std::uint32_t>(value);
+    return Status::Ok();
+  }
+  if (entry.key == "login.window_seconds") {
+    if (value < 1 || value > 24ull * 3600) {
+      return Status::Err(EntryError(entry, "must be between 1 and 86400"));
+    }
+    config->login_window = std::chrono::seconds(value);
+    return Status::Ok();
+  }
   return Status::Err(EntryError(entry, "unknown key"));
 }
 

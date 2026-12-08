@@ -1,6 +1,7 @@
 #include "modules/note/infrastructure/mysql_note_repository.h"
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -165,6 +166,41 @@ Result<std::vector<std::uint64_t>> MySqlNoteRepository::LoadMediaIds(std::uint64
   return Result<std::vector<std::uint64_t>>::Ok(std::move(ids));
 }
 
+Result<std::map<std::uint64_t, std::vector<std::uint64_t>>>
+MySqlNoteRepository::LoadMediaIdsForNotes(const std::vector<std::uint64_t>& note_ids) {
+  std::map<std::uint64_t, std::vector<std::uint64_t>> by_note;
+  if (note_ids.empty()) {
+    return Result<std::map<std::uint64_t, std::vector<std::uint64_t>>>::Ok(std::move(by_note));
+  }
+
+  std::string sql = "SELECT note_id, media_id FROM note_media WHERE note_id IN (";
+  std::vector<MySqlParam> params;
+  params.reserve(note_ids.size());
+  for (std::size_t i = 0; i < note_ids.size(); ++i) {
+    if (i != 0) sql += ", ";
+    sql += "?";
+    params.emplace_back(note_ids[i]);
+  }
+  sql += ") ORDER BY note_id, sort_order";
+
+  auto result = client_.Execute(sql, params);
+  if (!result.ok()) {
+    return Result<std::map<std::uint64_t, std::vector<std::uint64_t>>>::Err(result.error());
+  }
+  for (const MySqlRow& row : result.value().rows) {
+    auto note_id = internal::UInt64Field(row, "note_id");
+    if (!note_id.ok()) {
+      return Result<std::map<std::uint64_t, std::vector<std::uint64_t>>>::Err(note_id.error());
+    }
+    auto media_id = internal::UInt64Field(row, "media_id");
+    if (!media_id.ok()) {
+      return Result<std::map<std::uint64_t, std::vector<std::uint64_t>>>::Err(media_id.error());
+    }
+    by_note[note_id.value()].push_back(media_id.value());
+  }
+  return Result<std::map<std::uint64_t, std::vector<std::uint64_t>>>::Ok(std::move(by_note));
+}
+
 Result<NotePage> MySqlNoteRepository::ListWithAuthor(std::optional<std::uint64_t> author_user_id,
                                                      const std::optional<NoteCursor>& cursor,
                                                      std::size_t limit) {
@@ -200,15 +236,24 @@ Result<NotePage> MySqlNoteRepository::ListWithAuthor(std::optional<std::uint64_t
   const std::size_t wanted = count > limit ? limit : count;
   page.has_more = count > limit;
   page.notes.reserve(wanted);
+  std::vector<std::uint64_t> note_ids;
+  note_ids.reserve(wanted);
   for (std::size_t i = 0; i < wanted; ++i) {
     auto note = NoteFromRow(result.value().rows[i]);
     if (!note.ok()) return Result<NotePage>::Err(note.error());
-    auto media = LoadMediaIds(note.value().id);
-    if (!media.ok()) return Result<NotePage>::Err(media.error());
     NoteWithMedia item;
     item.note = std::move(note).value();
-    item.media_ids = std::move(media).value();
+    note_ids.push_back(item.note.id);
     page.notes.push_back(std::move(item));
+  }
+
+  auto media = LoadMediaIdsForNotes(note_ids);
+  if (!media.ok()) return Result<NotePage>::Err(media.error());
+  for (NoteWithMedia& item : page.notes) {
+    const auto found = media.value().find(item.note.id);
+    if (found != media.value().end()) {
+      item.media_ids = found->second;
+    }
   }
   return Result<NotePage>::Ok(std::move(page));
 }

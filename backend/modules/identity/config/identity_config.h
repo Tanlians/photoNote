@@ -17,6 +17,8 @@ struct IdentityConfig {
   std::size_t hash_workers = 2;
   std::size_t hash_queue_capacity = 64;
   std::size_t token_bytes = 32;
+  std::uint32_t login_max_attempts = 5;
+  std::chrono::seconds login_window{std::chrono::minutes{15}};
 };
 
 // Loads identity.conf. Unknown/duplicate keys and invalid values are rejected.

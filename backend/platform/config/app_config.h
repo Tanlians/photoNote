@@ -51,6 +51,13 @@ struct StorageConfig {
   size_t queue_capacity = 64;
 };
 
+struct MaintenanceConfig {
+  // 0 disables the background maintenance thread.
+  int interval_seconds = 900;
+  uint64_t orphan_media_age_seconds = 24 * 3600;
+  size_t batch_size = 100;
+};
+
 struct LogConfig {
   LogLevel level = LogLevel::kInfo;
   std::string sink = "stderr";
@@ -61,6 +68,7 @@ struct AppConfig {
   MySqlConfig mysql;
   RedisConfig redis;
   StorageConfig storage;
+  MaintenanceConfig maintenance;
   LogConfig log;
 };
 

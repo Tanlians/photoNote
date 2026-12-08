@@ -142,9 +142,14 @@ Success: `200` with the updated user object. Errors: `400`, `401`, `404`.
 | Username already exists | `kConflict` | 409 |
 | User not found | `kNotFound` | 404 |
 | Database/token/hash executor unavailable | `kUnavailable` / `kResourceExhausted` | 503 |
+| Too many login attempts | `kRateLimited` | 429 |
 | Unexpected internal failure | `kInternal` | 500 |
 
-Rate limiting/429 is not part of Phase 2; see ADR 0002.
+Login attempts are counted per normalized username + client IP. The default
+limit is 5 attempts per 15 minutes; a successful login resets the counter.
+Blocked attempts fail with `429` before password verification. Redis is
+required: if the limiter cannot reach Redis, login fails closed with `503`.
+See `docs/adr/0007-login-rate-limiting.md`.
 
 ## Notes
 

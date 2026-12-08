@@ -42,5 +42,11 @@ Upload writes the object before inserting metadata. If the insert fails, the
 application deletes the object as compensation.
 
 Delete marks `status=2`, removes the object, then deletes the row. If the
-object deletion fails, the row remains `deleting` and is hidden from reads; a
-later cleanup job can retry. Filesystem and MySQL do not share a transaction.
+object deletion fails, the row remains `deleting` and is hidden from reads;
+`CleanupOrphanMedia` retries it after `min(orphan_age, 1h)`. Filesystem and
+MySQL do not share a transaction.
+
+The maintenance job also claims active media older than the configured grace
+period only when no `note_media` row exists. The claim is an atomic `UPDATE`
+with `NOT EXISTS`, so a concurrently referenced image is skipped. See
+`docs/adr/0008-background-maintenance.md`.

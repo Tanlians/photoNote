@@ -59,8 +59,21 @@ class FakeSessionRepository final : public ISessionRepository {
     return Status::Ok();
   }
 
-  Status DeleteExpired(std::chrono::system_clock::time_point /*now*/) override {
-    return Status::Ok();
+  Result<std::uint64_t> DeleteExpired(std::chrono::system_clock::time_point now) override {
+    if (fail_) {
+      return Result<std::uint64_t>::Err(
+          Error{ErrorCode::kUnavailable, "fake session storage unavailable", "", ""});
+    }
+    std::uint64_t removed = 0;
+    for (auto it = sessions_.begin(); it != sessions_.end();) {
+      if (it->expires_at <= now) {
+        it = sessions_.erase(it);
+        ++removed;
+      } else {
+        ++it;
+      }
+    }
+    return Result<std::uint64_t>::Ok(removed);
   }
 
   void SetFail(bool fail) {

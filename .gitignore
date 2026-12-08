@@ -10,6 +10,8 @@
 /frontend/node_modules/
 /frontend/dist/
 /frontend/.vite/
+__pycache__/
+*.pyc
 CMakeCache.txt
 CMakeFiles/
 compile_commands.json
@@ -17,6 +19,7 @@ compile_commands.json
 # Local runtime data and secrets
 /var/
 /uploads/
+/rpc_data/
 /config/imagenote.conf
 /config/identity.conf
 .env

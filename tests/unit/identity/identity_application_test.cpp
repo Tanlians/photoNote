@@ -5,6 +5,7 @@
 #include <string>
 
 #include "modules/identity/application/authenticate_session.h"
+#include "modules/identity/application/cleanup_expired_sessions.h"
 #include "modules/identity/application/get_current_user.h"
 #include "modules/identity/application/get_user.h"
 #include "modules/identity/application/login_user.h"
@@ -14,6 +15,7 @@
 #include "modules/identity/domain/user.h"
 #include "shared/error.h"
 #include "support/fake_clock.h"
+#include "support/fake_login_rate_limiter.h"
 #include "support/fake_password_hasher.h"
 #include "support/fake_session_repository.h"
 #include "support/fake_token_generator.h"
@@ -43,8 +45,9 @@ class IdentityApplicationTest : public ::testing::Test {
         sessions_(),
         hasher_(),
         tokens_(),
+        rate_limiter_(),
         register_(users_, hasher_, clock_),
-        login_(users_, sessions_, hasher_, tokens_, clock_, std::chrono::hours{1}),
+        login_(users_, sessions_, hasher_, tokens_, clock_, std::chrono::hours{1}, rate_limiter_),
         logout_(sessions_, clock_),
         get_current_(users_),
         get_user_(users_),
@@ -59,7 +62,7 @@ class IdentityApplicationTest : public ::testing::Test {
   }
 
   LoginUserResult LoginAlice() {
-    auto result = login_.Execute("alice", "secret123");
+    auto result = login_.Execute("alice", "secret123", "127.0.0.1");
     EXPECT_TRUE(result.ok()) << result.error().detail;
     return result.value();
   }
@@ -69,6 +72,7 @@ class IdentityApplicationTest : public ::testing::Test {
   FakeSessionRepository sessions_;
   FakePasswordHasher hasher_;
   FakeTokenGenerator tokens_;
+  FakeLoginRateLimiter rate_limiter_;
   RegisterUser register_;
   LoginUser login_;
   LogoutUser logout_;
@@ -126,12 +130,12 @@ TEST_F(IdentityApplicationTest, LoginCreatesSessionWithTokenHashAndExpiry) {
 }
 
 TEST_F(IdentityApplicationTest, LoginRejectsUnknownUserWrongPasswordAndDisabledUser) {
-  auto unknown = login_.Execute("alice", "secret123");
+  auto unknown = login_.Execute("alice", "secret123", "127.0.0.1");
   ASSERT_FALSE(unknown.ok());
   EXPECT_EQ(unknown.error().code, ErrorCode::kUnauthenticated);
 
   RegisterAlice();
-  auto wrong = login_.Execute("alice", "wrong-password");
+  auto wrong = login_.Execute("alice", "wrong-password", "127.0.0.1");
   ASSERT_FALSE(wrong.ok());
   EXPECT_EQ(wrong.error().code, ErrorCode::kUnauthenticated);
 
@@ -145,10 +149,45 @@ TEST_F(IdentityApplicationTest, LoginRejectsUnknownUserWrongPasswordAndDisabledU
   auto created = disabled_users.Create(disabled);
   ASSERT_TRUE(created.ok());
   LoginUser disabled_login(disabled_users, sessions_, hasher_, tokens_, clock_,
-                           std::chrono::hours{1});
-  auto result = disabled_login.Execute("alice", "secret123");
+                           std::chrono::hours{1}, rate_limiter_);
+  auto result = disabled_login.Execute("alice", "secret123", "127.0.0.1");
   ASSERT_FALSE(result.ok());
   EXPECT_EQ(result.error().code, ErrorCode::kUnauthenticated);
+}
+
+TEST_F(IdentityApplicationTest, LoginRateLimitFailsClosedAndSkipsCredentials) {
+  RegisterAlice();
+  rate_limiter_.SetAllow(false);
+  auto blocked = login_.Execute("alice", "secret123", "127.0.0.1");
+  ASSERT_FALSE(blocked.ok());
+  EXPECT_EQ(blocked.error().code, ErrorCode::kRateLimited);
+  EXPECT_TRUE(sessions_.Sessions().empty());
+  EXPECT_EQ(rate_limiter_.attempts(), 1u);
+  EXPECT_EQ(rate_limiter_.last_attempt().username, "alice");
+  EXPECT_EQ(rate_limiter_.last_attempt().client_ip, "127.0.0.1");
+
+  rate_limiter_.SetAllow(true);
+  rate_limiter_.SetFail(true);
+  auto unavailable = login_.Execute("alice", "secret123", "127.0.0.1");
+  ASSERT_FALSE(unavailable.ok());
+  EXPECT_EQ(unavailable.error().code, ErrorCode::kUnavailable);
+  EXPECT_TRUE(sessions_.Sessions().empty());
+}
+
+TEST_F(IdentityApplicationTest, SuccessfulLoginResetsRateLimit) {
+  RegisterAlice();
+  const LoginUserResult result = LoginAlice();
+  EXPECT_EQ(result.user.username, "alice");
+  EXPECT_EQ(rate_limiter_.attempts(), 1u);
+  EXPECT_EQ(rate_limiter_.resets(), 1u);
+  EXPECT_EQ(rate_limiter_.last_reset().username, "alice");
+  EXPECT_EQ(rate_limiter_.last_reset().client_ip, "127.0.0.1");
+
+  // A cache reset failure must not hide a successful authentication.
+  rate_limiter_.SetResetFail(true);
+  const LoginUserResult second = LoginAlice();
+  EXPECT_EQ(second.user.username, "alice");
+  EXPECT_EQ(rate_limiter_.resets(), 2u);
 }
 
 TEST_F(IdentityApplicationTest, AuthenticateSessionValidatesExpiryAndRevocation) {
@@ -182,6 +221,27 @@ TEST_F(IdentityApplicationTest, LogoutRevokesCurrentSession) {
   auto after = authenticate_.Execute(result.token);
   ASSERT_FALSE(after.ok());
   EXPECT_EQ(after.error().code, ErrorCode::kUnauthenticated);
+}
+
+TEST_F(IdentityApplicationTest, CleanupExpiredSessionsDeletesOnlyExpiredRows) {
+  RegisterAlice();
+  const LoginUserResult result = LoginAlice();
+
+  CleanupExpiredSessions cleanup(sessions_, clock_);
+  auto none = cleanup.Execute();
+  ASSERT_TRUE(none.ok()) << none.error().detail;
+  EXPECT_EQ(none.value(), 0u);
+  EXPECT_EQ(sessions_.Sessions().size(), 1u);
+
+  clock_.Advance(std::chrono::hours{2});
+  auto removed = cleanup.Execute();
+  ASSERT_TRUE(removed.ok()) << removed.error().detail;
+  EXPECT_EQ(removed.value(), 1u);
+  EXPECT_TRUE(sessions_.Sessions().empty());
+
+  auto rejected = authenticate_.Execute(result.token);
+  ASSERT_FALSE(rejected.ok());
+  EXPECT_EQ(rejected.error().code, ErrorCode::kUnauthenticated);
 }
 
 TEST_F(IdentityApplicationTest, GetsCurrentAndPublicProfile) {

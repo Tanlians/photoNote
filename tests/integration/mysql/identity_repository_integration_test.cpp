@@ -204,8 +204,9 @@ TEST_F(IdentityRepositoryIntegrationTest, SessionCreateFindRevokeAndExpiry) {
   expired.expires_at = now - std::chrono::hours{1};
   auto expired_id = sessions.Create(expired);
   ASSERT_TRUE(expired_id.ok()) << expired_id.error().detail;
-  const Status cleaned = sessions.DeleteExpired(now);
+  const auto cleaned = sessions.DeleteExpired(now);
   ASSERT_TRUE(cleaned.ok()) << cleaned.error().detail;
+  EXPECT_GE(cleaned.value(), 1u);
   auto gone = sessions.FindByTokenHash(expired.token_hash);
   ASSERT_TRUE(gone.ok());
   EXPECT_FALSE(gone.value().has_value());

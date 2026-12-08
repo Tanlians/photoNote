@@ -22,7 +22,7 @@ class MySqlSessionRepository final : public ISessionRepository {
   Result<std::optional<UserSession>> FindByTokenHash(std::string_view token_hash) override;
   Status Revoke(std::uint64_t session_id,
                 std::chrono::system_clock::time_point revoked_at) override;
-  Status DeleteExpired(std::chrono::system_clock::time_point now) override;
+  Result<std::uint64_t> DeleteExpired(std::chrono::system_clock::time_point now) override;
 
  private:
   IMySqlClient& client_;

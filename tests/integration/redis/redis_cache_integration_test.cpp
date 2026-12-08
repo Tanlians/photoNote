@@ -75,6 +75,24 @@ TEST_F(RedisCacheIntegrationTest, TtlExpiresEntry) {
   cache_->Delete("ttl");
 }
 
+TEST_F(RedisCacheIntegrationTest, IncrementIsAtomicAndExpires) {
+  ASSERT_TRUE(cache_->Delete("counter").ok());
+
+  auto first = cache_->Increment("counter", std::chrono::seconds(1));
+  ASSERT_TRUE(first.ok()) << first.error().detail;
+  EXPECT_EQ(first.value(), 1u);
+  auto second = cache_->Increment("counter", std::chrono::seconds(1));
+  ASSERT_TRUE(second.ok());
+  EXPECT_EQ(second.value(), 2u);
+
+  std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+  auto expired = cache_->Increment("counter", std::chrono::seconds(30));
+  ASSERT_TRUE(expired.ok());
+  EXPECT_EQ(expired.value(), 1u);
+
+  cache_->Delete("counter");
+}
+
 TEST_F(RedisCacheIntegrationTest, PrefixesAreIsolated) {
   auto other_created = RedisCache::Create(Config(6379, "imagenote:other:"), logger_);
   ASSERT_TRUE(other_created.ok());
@@ -100,6 +118,9 @@ TEST_F(RedisCacheIntegrationTest, UnavailableServerReturnsErrors) {
   ASSERT_FALSE(value.ok());
   EXPECT_EQ(value.error().code, ErrorCode::kUnavailable);
   EXPECT_FALSE(unavailable->Set("key", "value", std::chrono::seconds(1)).ok());
+  const auto incremented = unavailable->Increment("key", std::chrono::seconds(1));
+  ASSERT_FALSE(incremented.ok());
+  EXPECT_EQ(incremented.error().code, ErrorCode::kUnavailable);
 }
 
 TEST_F(RedisCacheIntegrationTest, ConcurrentOperationsDoNotCrash) {

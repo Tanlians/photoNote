@@ -82,7 +82,7 @@ Status IdentityHandlers::Login(const HttpRequestContext& request, HttpResponse& 
   if (!dto.ok()) {
     return Status::Err(dto.error());
   }
-  auto result = login_user_.Execute(dto.value().username, dto.value().password);
+  auto result = login_user_.Execute(dto.value().username, dto.value().password, request.client_ip);
   if (!result.ok()) {
     return Status::Err(result.error());
   }

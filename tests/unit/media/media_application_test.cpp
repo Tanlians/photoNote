@@ -3,6 +3,7 @@
 #include <chrono>
 #include <string>
 
+#include "modules/media/application/cleanup_orphan_media.h"
 #include "modules/media/application/delete_image.h"
 #include "modules/media/application/get_image.h"
 #include "modules/media/application/upload_image.h"
@@ -48,7 +49,8 @@ class MediaApplicationTest : public ::testing::Test {
         references_(),
         upload_(repository_, storage_, random_, clock_, 1024),
         get_(repository_, storage_),
-        remove_(repository_, storage_, references_, clock_) {
+        remove_(repository_, storage_, references_, clock_),
+        cleanup_(repository_, storage_, clock_, std::chrono::hours{1}, 10) {
   }
 
   MediaView UploadValid() {
@@ -65,6 +67,7 @@ class MediaApplicationTest : public ::testing::Test {
   UploadImage upload_;
   GetImage get_;
   DeleteImage remove_;
+  CleanupOrphanMedia cleanup_;
 };
 
 TEST_F(MediaApplicationTest, UploadsImageAndPersistsMetadata) {
@@ -138,6 +141,52 @@ TEST_F(MediaApplicationTest, RefusesToDeleteReferencedMedia) {
   EXPECT_EQ(result.error().code, ErrorCode::kConflict);
   EXPECT_TRUE(repository_.Objects()[0].status == MediaStatus::kActive);
   EXPECT_TRUE(storage_.Has(*repository_.Objects()[0].object_key));
+}
+
+TEST_F(MediaApplicationTest, CleanupDeletesOldUnreferencedMediaOnly) {
+  const MediaView uploaded = UploadValid();
+
+  // Too new: the grace period protects an in-progress composer.
+  auto early = cleanup_.Execute();
+  ASSERT_TRUE(early.ok()) << early.error().detail;
+  EXPECT_EQ(early.value().deleted, 0u);
+  EXPECT_EQ(repository_.Objects().size(), 1u);
+
+  references_.SetReferenced(true);
+  repository_.SetReferenced(uploaded.id, true);
+  clock_.Advance(std::chrono::hours{2});
+  auto referenced = cleanup_.Execute();
+  ASSERT_TRUE(referenced.ok());
+  EXPECT_EQ(referenced.value().deleted, 0u);
+  EXPECT_EQ(repository_.Objects().size(), 1u);
+
+  references_.SetReferenced(false);
+  repository_.SetReferenced(uploaded.id, false);
+  auto removed = cleanup_.Execute();
+  ASSERT_TRUE(removed.ok()) << removed.error().detail;
+  EXPECT_EQ(removed.value().deleted, 1u);
+  EXPECT_TRUE(repository_.Objects().empty());
+  EXPECT_TRUE(storage_.Objects().empty());
+}
+
+TEST_F(MediaApplicationTest, CleanupRetriesRowsLeftDeletingAfterStorageFailure) {
+  UploadValid();
+  clock_.Advance(std::chrono::hours{2});
+  storage_.SetFailDelete(true);
+
+  auto failed = cleanup_.Execute();
+  ASSERT_TRUE(failed.ok()) << failed.error().detail;
+  EXPECT_EQ(failed.value().deleted, 0u);
+  EXPECT_EQ(failed.value().failed, 1u);
+  ASSERT_EQ(repository_.Objects().size(), 1u);
+  EXPECT_EQ(repository_.Objects()[0].status, MediaStatus::kDeleting);
+
+  storage_.SetFailDelete(false);
+  clock_.Advance(std::chrono::hours{2});
+  auto retried = cleanup_.Execute();
+  ASSERT_TRUE(retried.ok()) << retried.error().detail;
+  EXPECT_EQ(retried.value().deleted, 1u);
+  EXPECT_TRUE(repository_.Objects().empty());
 }
 
 TEST_F(MediaApplicationTest, KeepsDeletingStateWhenStorageDeleteFails) {

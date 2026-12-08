@@ -162,7 +162,7 @@ TEST_F(InteractionRepositoryIntegrationTest, CommentsAndLikesWithCascade) {
   ASSERT_TRUE(likes.Add(user_id_, note_id_, now).ok());  // idempotent
   auto liked = likes.IsLiked(user_id_, note_id_);
   ASSERT_TRUE(liked.ok());
-  EXPECT_FALSE(liked.value());
+  EXPECT_TRUE(liked.value());
   auto count = likes.Count(note_id_);
   ASSERT_TRUE(count.ok());
   EXPECT_EQ(count.value(), 1u);

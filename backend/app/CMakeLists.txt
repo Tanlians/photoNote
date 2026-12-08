@@ -1,5 +1,6 @@
 add_library(imagenote_app STATIC
   application.cpp
+  maintenance.cpp
   server_config.cpp)
 
 target_include_directories(imagenote_app

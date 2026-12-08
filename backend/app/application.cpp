@@ -1,15 +1,18 @@
 #include "app/application.h"
 
+#include <chrono>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "app/maintenance.h"
 #include "app/server_config.h"
 #include "delivery/http/gateway_core.h"
 #include "delivery/http/gateway_service.h"
 #include "delivery/http/handlers/health_handler.h"
 #include "delivery/http/router.h"
 #include "modules/identity/application/authenticate_session.h"
+#include "modules/identity/application/cleanup_expired_sessions.h"
 #include "modules/identity/application/get_current_user.h"
 #include "modules/identity/application/get_user.h"
 #include "modules/identity/application/login_user.h"
@@ -18,6 +21,7 @@
 #include "modules/identity/application/update_profile.h"
 #include "modules/identity/delivery/http/auth_middleware.h"
 #include "modules/identity/delivery/http/identity_handlers.h"
+#include "modules/identity/infrastructure/cache_login_rate_limiter.h"
 #include "modules/identity/infrastructure/mysql_session_repository.h"
 #include "modules/identity/infrastructure/mysql_user_repository.h"
 #include "modules/identity/infrastructure/openssl_password_hasher.h"
@@ -33,6 +37,7 @@
 #include "modules/interaction/infrastructure/mysql_comment_repository.h"
 #include "modules/interaction/infrastructure/mysql_like_repository.h"
 #include "modules/interaction/infrastructure/note_lookup_adapter.h"
+#include "modules/media/application/cleanup_orphan_media.h"
 #include "modules/media/application/delete_image.h"
 #include "modules/media/application/get_image.h"
 #include "modules/media/application/upload_image.h"
@@ -100,6 +105,8 @@ Result<std::unique_ptr<Application>> Application::Create(
 
   app->user_repository_ = std::make_unique<identity::MySqlUserRepository>(*app->mysql_);
   app->session_repository_ = std::make_unique<identity::MySqlSessionRepository>(*app->mysql_);
+  app->login_rate_limiter_ = std::make_unique<identity::CacheLoginRateLimiter>(
+      *app->redis_, identity_config.login_max_attempts, identity_config.login_window);
   app->hash_executor_ = std::make_unique<TaskExecutor>(identity_config.hash_workers,
                                                        identity_config.hash_queue_capacity);
   app->password_hasher_ = std::make_unique<identity::OpenSslPasswordHasher>(
@@ -110,7 +117,7 @@ Result<std::unique_ptr<Application>> Application::Create(
       *app->user_repository_, *app->password_hasher_, app->clock_);
   app->login_user_ = std::make_unique<identity::LoginUser>(
       *app->user_repository_, *app->session_repository_, *app->password_hasher_,
-      *app->token_generator_, app->clock_, identity_config.session_ttl);
+      *app->token_generator_, app->clock_, identity_config.session_ttl, *app->login_rate_limiter_);
   app->logout_user_ =
       std::make_unique<identity::LogoutUser>(*app->session_repository_, app->clock_);
   app->get_current_user_ = std::make_unique<identity::GetCurrentUser>(*app->user_repository_);
@@ -119,6 +126,8 @@ Result<std::unique_ptr<Application>> Application::Create(
       std::make_unique<identity::UpdateProfile>(*app->user_repository_, app->clock_);
   app->authenticate_session_ = std::make_unique<identity::AuthenticateSession>(
       *app->session_repository_, *app->token_generator_, app->clock_);
+  app->cleanup_expired_sessions_ =
+      std::make_unique<identity::CleanupExpiredSessions>(*app->session_repository_, app->clock_);
   app->identity_handlers_ = std::make_unique<identity::IdentityHandlers>(
       *app->register_user_, *app->login_user_, *app->logout_user_, *app->get_current_user_,
       *app->get_user_, *app->update_profile_);
@@ -172,8 +181,16 @@ Result<std::unique_ptr<Application>> Application::Create(
 
   app->delete_image_ = std::make_unique<media::DeleteImage>(
       *app->media_repository_, *app->media_storage_, *app->note_reference_checker_, app->clock_);
+  app->cleanup_orphan_media_ = std::make_unique<media::CleanupOrphanMedia>(
+      *app->media_repository_, *app->media_storage_, app->clock_,
+      std::chrono::seconds(config.maintenance.orphan_media_age_seconds),
+      config.maintenance.batch_size);
   app->media_handlers_ = std::make_unique<media::MediaHandlers>(
       *app->upload_image_, *app->get_image_, *app->delete_image_);
+
+  app->maintenance_ = std::make_unique<MaintenanceService>(
+      *app->cleanup_expired_sessions_, *app->cleanup_orphan_media_, app->logger_,
+      std::chrono::seconds(config.maintenance.interval_seconds));
 
   return Result<std::unique_ptr<Application>>::Ok(std::move(app));
 }
@@ -332,10 +349,16 @@ Status Application::Start() {
         AppError(ErrorCode::kUnavailable, "server start failed", "brpc listen failed"));
   }
   started_ = true;
+  if (maintenance_) {
+    maintenance_->Start();
+  }
   return Status::Ok();
 }
 
 void Application::Stop() {
+  if (maintenance_) {
+    maintenance_->Stop();
+  }
   if (started_) {
     server_.Stop(0);
     server_.Join();

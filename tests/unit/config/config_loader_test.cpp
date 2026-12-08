@@ -95,6 +95,10 @@ TEST(ConfigLoaderTest, AppConfigDefaultsMatchContract) {
   EXPECT_EQ(config.storage.worker_threads, 2u);
   EXPECT_EQ(config.storage.queue_capacity, 64u);
 
+  EXPECT_EQ(config.maintenance.interval_seconds, 900);
+  EXPECT_EQ(config.maintenance.orphan_media_age_seconds, 86400u);
+  EXPECT_EQ(config.maintenance.batch_size, 100u);
+
   EXPECT_EQ(config.log.level, LogLevel::kInfo);
   EXPECT_EQ(config.log.sink, "stderr");
 }
@@ -154,6 +158,9 @@ TEST(ConfigLoaderTest, ParsesEveryKeyAndAppliesMysqlPasswordFromEnv) {
                            "storage.max_object_bytes=1048576\n"
                            "storage.worker_threads=4\n"
                            "storage.queue_capacity=128\n"
+                           "maintenance.interval_seconds=60\n"
+                           "maintenance.orphan_media_age_seconds=3600\n"
+                           "maintenance.batch_size=25\n"
                            "log.level=debug\n"
                            "log.sink=stderr\n";
 
@@ -191,6 +198,10 @@ TEST(ConfigLoaderTest, ParsesEveryKeyAndAppliesMysqlPasswordFromEnv) {
   EXPECT_EQ(config.storage.max_object_bytes, 1048576u);
   EXPECT_EQ(config.storage.worker_threads, 4u);
   EXPECT_EQ(config.storage.queue_capacity, 128u);
+
+  EXPECT_EQ(config.maintenance.interval_seconds, 60);
+  EXPECT_EQ(config.maintenance.orphan_media_age_seconds, 3600u);
+  EXPECT_EQ(config.maintenance.batch_size, 25u);
 
   EXPECT_EQ(config.log.level, LogLevel::kDebug);
   EXPECT_EQ(config.log.sink, "stderr");
@@ -230,6 +241,13 @@ TEST(ConfigLoaderTest, RejectsMalformedLines) {
     const auto result = LoadText(dir, text, NoEnv());
     ExpectInvalid(result);
   }
+}
+
+TEST(ConfigLoaderTest, RejectsInvalidMaintenanceSettings) {
+  TempDir dir;
+  ExpectInvalid(LoadExtra(dir, "maintenance.interval_seconds=30\n"));
+  ExpectInvalid(LoadExtra(dir, "maintenance.orphan_media_age_seconds=10\n"));
+  ExpectInvalid(LoadExtra(dir, "maintenance.batch_size=0\n"));
 }
 
 TEST(ConfigLoaderTest, RejectsDuplicateKeys) {

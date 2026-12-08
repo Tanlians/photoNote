@@ -6,9 +6,11 @@
 
 #include "modules/identity/config/identity_config.h"
 #include "modules/identity/infrastructure/base64url.h"
+#include "modules/identity/infrastructure/cache_login_rate_limiter.h"
 #include "modules/identity/infrastructure/openssl_password_hasher.h"
 #include "modules/identity/infrastructure/secure_token_generator.h"
 #include "platform/executor/task_executor.h"
+#include "support/fake_cache.h"
 #include "support/fake_random.h"
 #include "support/temp_dir.h"
 
@@ -72,7 +74,9 @@ TEST(IdentityConfigTest, LoadsValuesAndRejectsUnknownKeys) {
                                   "password.iterations=2000\n"
                                   "password.hash_workers=3\n"
                                   "password.queue_capacity=7\n"
-                                  "token.bytes=24\n");
+                                  "token.bytes=24\n"
+                                  "login.max_attempts=3\n"
+                                  "login.window_seconds=60\n");
   auto config = LoadIdentityConfig(path);
   ASSERT_TRUE(config.ok()) << config.error().detail;
   EXPECT_EQ(config.value().session_ttl, std::chrono::seconds(3600));
@@ -80,11 +84,58 @@ TEST(IdentityConfigTest, LoadsValuesAndRejectsUnknownKeys) {
   EXPECT_EQ(config.value().hash_workers, 3u);
   EXPECT_EQ(config.value().hash_queue_capacity, 7u);
   EXPECT_EQ(config.value().token_bytes, 24u);
+  EXPECT_EQ(config.value().login_max_attempts, 3u);
+  EXPECT_EQ(config.value().login_window, std::chrono::seconds(60));
 
   const auto bad = dir.WriteFile("bad.conf", "unknown.key=1\n");
   auto rejected = LoadIdentityConfig(bad);
   ASSERT_FALSE(rejected.ok());
   EXPECT_EQ(rejected.error().code, ErrorCode::kInvalidArgument);
+
+  const auto bad_limit = dir.WriteFile("bad_limit.conf", "login.max_attempts=0\n");
+  auto rejected_limit = LoadIdentityConfig(bad_limit);
+  ASSERT_FALSE(rejected_limit.ok());
+  EXPECT_EQ(rejected_limit.error().code, ErrorCode::kInvalidArgument);
+}
+
+TEST(IdentityLoginRateLimiterTest, LimitsAttemptsAndResetsAfterSuccess) {
+  FakeCache cache;
+  CacheLoginRateLimiter limiter(cache, 2, std::chrono::seconds(60));
+  const LoginAttempt attempt{"alice", "127.0.0.1"};
+
+  auto first = limiter.AllowAttempt(attempt);
+  ASSERT_TRUE(first.ok()) << first.error().detail;
+  EXPECT_TRUE(first.value());
+  auto second = limiter.AllowAttempt(attempt);
+  ASSERT_TRUE(second.ok());
+  EXPECT_TRUE(second.value());
+  auto third = limiter.AllowAttempt(attempt);
+  ASSERT_TRUE(third.ok());
+  EXPECT_FALSE(third.value());
+
+  ASSERT_TRUE(limiter.Reset(attempt).ok());
+  auto after_reset = limiter.AllowAttempt(attempt);
+  ASSERT_TRUE(after_reset.ok());
+  EXPECT_TRUE(after_reset.value());
+
+  // Different usernames and IPs get independent buckets.
+  auto other_user = limiter.AllowAttempt(LoginAttempt{"bob", "127.0.0.1"});
+  auto other_ip = limiter.AllowAttempt(LoginAttempt{"alice", "127.0.0.2"});
+  ASSERT_TRUE(other_user.ok());
+  ASSERT_TRUE(other_ip.ok());
+  EXPECT_TRUE(other_user.value());
+  EXPECT_TRUE(other_ip.value());
+}
+
+TEST(IdentityLoginRateLimiterTest, FailsClosedWhenCacheUnavailable) {
+  FakeCache cache;
+  cache.SetFail(true);
+  CacheLoginRateLimiter limiter(cache, 5, std::chrono::seconds(60));
+
+  auto allowed = limiter.AllowAttempt(LoginAttempt{"alice", "127.0.0.1"});
+  ASSERT_FALSE(allowed.ok());
+  EXPECT_EQ(allowed.error().code, ErrorCode::kUnavailable);
+  EXPECT_FALSE(limiter.Reset(LoginAttempt{"alice", "127.0.0.1"}).ok());
 }
 
 }  // namespace

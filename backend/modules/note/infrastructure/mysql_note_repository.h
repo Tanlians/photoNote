@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <vector>
 
@@ -32,6 +33,8 @@ class MySqlNoteRepository final : public INoteRepository {
 
  private:
   Result<std::vector<std::uint64_t>> LoadMediaIds(std::uint64_t note_id);
+  Result<std::map<std::uint64_t, std::vector<std::uint64_t>>> LoadMediaIdsForNotes(
+      const std::vector<std::uint64_t>& note_ids);
   Result<NotePage> ListWithAuthor(std::optional<std::uint64_t> author_user_id,
                                   const std::optional<NoteCursor>& cursor, std::size_t limit);
 

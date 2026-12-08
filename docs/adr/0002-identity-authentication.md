@@ -32,10 +32,9 @@
    per user are allowed. Fixed lifetime of 7 days by default. Logout revokes the
    current session. Expired/revoked sessions are rejected; expired rows may be
    cleaned lazily or by a later maintenance job.
-6. **Rate limiting**: login rate limiting is deferred to Phase 7. The Phase 1
-   `ICache` port has no atomic increment/expiry operation and cannot implement a
-   correct limiter. Phase 2 therefore does not promise 429. If rate limiting is
-   added earlier, the cache port/adapter must first gain an atomic operation.
+6. **Rate limiting**: Phase 2 deferred login rate limiting because `ICache` had
+   no atomic increment. Phase 7 added `ICache::Increment` (Redis Lua `INCR` +
+   `EXPIRE`) and a username+IP login limiter returning `429`; see ADR 0007.
 7. **API shape**: use the paths already fixed in `CLAUDE_CODE_PLAN.md` under
    `/api/v1`: `/user/register`, `/user/login`, `/user/logout`, `/user/me`,
    `/users/{user_id}`, `/user/profile`. Registration does not auto-login; the
@@ -51,7 +50,8 @@
 
 - Positive: Phase 2 has explicit authentication semantics and no dependency on
   a future cache primitive.
-- Negative: login rate limiting and email/phone login are deferred. PBKDF2 is a
-  CPU cost; the executor must be sized and monitored.
-- Follow-ups: add atomic cache operations and a login limiter in Phase 7;
-  consider a password-hash upgrade path when the algorithm parameters change.
+- Negative: email/phone login remains deferred. PBKDF2 is a CPU cost; the
+  executor must be sized and monitored.
+- Follow-ups: consider a password-hash upgrade path when the algorithm
+  parameters change, and evaluate distributed/IP-only limits in Phase 7
+  hardening.

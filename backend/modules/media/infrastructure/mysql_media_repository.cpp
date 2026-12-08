@@ -19,6 +19,12 @@ constexpr char kSelectColumns[] =
     "id, owner_user_id, object_key, mime_type, original_filename, size_bytes, status, "
     "created_at, updated_at";
 
+constexpr char kSelectColumnsAliased[] =
+    "m.id AS id, m.owner_user_id AS owner_user_id, m.object_key AS object_key, "
+    "m.mime_type AS mime_type, m.original_filename AS original_filename, "
+    "m.size_bytes AS size_bytes, m.status AS status, m.created_at AS created_at, "
+    "m.updated_at AS updated_at";
+
 Error MappingError(std::string detail) {
   return Error{ErrorCode::kInternal, "media mapping failed", std::move(detail), ""};
 }
@@ -117,6 +123,66 @@ Status MySqlMediaRepository::MarkDeleting(std::uint64_t id,
     return Status::Err(result.error());
   }
   return Status::Ok();
+}
+
+Result<std::vector<MediaObject>> MySqlMediaRepository::ListOrphanedBefore(
+    std::chrono::system_clock::time_point created_before, std::size_t limit) {
+  const std::string sql = std::string("SELECT ") + kSelectColumnsAliased +
+                          " FROM media_objects m LEFT JOIN note_media nm ON nm.media_id = m.id"
+                          " WHERE m.status = 1 AND m.created_at < ? AND nm.media_id IS NULL"
+                          " ORDER BY m.id ASC LIMIT ?";
+  auto result = client_.Execute(sql, {MySqlParam(internal::FormatUtc(created_before)),
+                                      MySqlParam(static_cast<uint64_t>(limit))});
+  if (!result.ok()) {
+    return Result<std::vector<MediaObject>>::Err(result.error());
+  }
+  std::vector<MediaObject> objects;
+  objects.reserve(result.value().rows.size());
+  for (const MySqlRow& row : result.value().rows) {
+    auto object = MediaFromRow(row);
+    if (!object.ok()) {
+      return Result<std::vector<MediaObject>>::Err(object.error());
+    }
+    objects.push_back(std::move(object).value());
+  }
+  return Result<std::vector<MediaObject>>::Ok(std::move(objects));
+}
+
+Result<std::vector<MediaObject>> MySqlMediaRepository::ListDeletingBefore(
+    std::chrono::system_clock::time_point updated_before, std::size_t limit) {
+  const std::string sql = std::string("SELECT ") + kSelectColumnsAliased +
+                          " FROM media_objects m WHERE m.status = 2 AND m.updated_at < ?"
+                          " ORDER BY m.id ASC LIMIT ?";
+  auto result = client_.Execute(sql, {MySqlParam(internal::FormatUtc(updated_before)),
+                                      MySqlParam(static_cast<uint64_t>(limit))});
+  if (!result.ok()) {
+    return Result<std::vector<MediaObject>>::Err(result.error());
+  }
+  std::vector<MediaObject> objects;
+  objects.reserve(result.value().rows.size());
+  for (const MySqlRow& row : result.value().rows) {
+    auto object = MediaFromRow(row);
+    if (!object.ok()) {
+      return Result<std::vector<MediaObject>>::Err(object.error());
+    }
+    objects.push_back(std::move(object).value());
+  }
+  return Result<std::vector<MediaObject>>::Ok(std::move(objects));
+}
+
+Result<bool> MySqlMediaRepository::MarkDeletingIfUnreferenced(
+    std::uint64_t id, std::chrono::system_clock::time_point created_before,
+    std::chrono::system_clock::time_point updated_at) {
+  const std::string sql =
+      "UPDATE media_objects m SET m.status = 2, m.updated_at = ?"
+      " WHERE m.id = ? AND m.status = 1 AND m.created_at < ?"
+      " AND NOT EXISTS (SELECT 1 FROM note_media nm WHERE nm.media_id = m.id)";
+  auto result = client_.Execute(sql, {MySqlParam(internal::FormatUtc(updated_at)), MySqlParam(id),
+                                      MySqlParam(internal::FormatUtc(created_before))});
+  if (!result.ok()) {
+    return Result<bool>::Err(result.error());
+  }
+  return Result<bool>::Ok(result.value().affected_rows > 0);
 }
 
 Status MySqlMediaRepository::Delete(std::uint64_t id) {

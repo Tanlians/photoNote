@@ -3,7 +3,7 @@
 ## Build and unit tests
 
 ```bash
-cd /home/land/lllttt/imagenote_phase1
+cd /home/land/lllttt/bbrpc
 source ./env.sh
 ./scripts/build.sh
 ./scripts/test_unit.sh
@@ -110,7 +110,10 @@ Default routes:
 
 Identity settings are loaded from `config/identity.conf` (or
 `--identity_config=...`); if the file is absent the built-in defaults are used.
-See `docs/api/identity.md` and `docs/database/identity-schema.md`.
+`login.max_attempts` (default 5) and `login.window_seconds` (default 900)
+control username+IP login throttling; Redis is required and the limiter fails
+closed if Redis is unavailable. See `docs/api/identity.md`,
+`docs/database/identity-schema.md` and `docs/adr/0007-login-rate-limiting.md`.
 
 Media image limit is 10 MiB. The example `server.max_body_size` must be raised
 to cover multipart overhead (currently 12 MiB). Nginx should serve `/uploads/*`
@@ -132,6 +135,16 @@ down after the brpc server stops. SIGINT/SIGTERM are handled by brpc's
 - `mysql.connection_type` must be `pooled`.
 - `storage.root` is created if missing; object keys are server-generated.
 - No secret is logged; logs are UTC structured key=value with redaction.
+- Background cleanup settings:
+  - `maintenance.interval_seconds` (default 900; `0` disables)
+  - `maintenance.orphan_media_age_seconds` (default 86400)
+  - `maintenance.batch_size` (default 100)
+
+The maintenance thread runs once at startup and then on the configured
+interval. It deletes expired sessions and active media that has no
+`note_media` reference and is older than the grace period. Failed storage
+deletes stay in `deleting` state and are retried in a later pass. See
+`docs/adr/0008-background-maintenance.md`.
 
 ## Local MySQL (user-local, port 3307)
 
@@ -139,7 +152,7 @@ The Phase 1 environment uses MySQL extracted under `.deps` (no sudo) with data
 under `.deps/mysql-data`. Start it with:
 
 ```bash
-cd /home/land/lllttt/imagenote_phase1
+cd /home/land/lllttt/bbrpc
 DATADIR="$PWD/.deps/mysql-data"
 LD_LIBRARY_PATH="$PWD/.deps/prefix/lib" .deps/root/usr/sbin/mysqld \
   --no-defaults --daemonize --user=land \
@@ -228,6 +241,16 @@ Access tokens are kept in `sessionStorage` for Phase 6. This is an explicit
 trade-off: it avoids CSRF-prone ambient cookies but is readable by injected
 scripts, so the frontend never renders untrusted HTML. See
 `docs/adr/0006-frontend-token-storage.md`.
+
+## Performance, backups and monitoring
+
+See `docs/runbooks/operations.md` for:
+
+- `scripts/load_test.py` API load scenarios
+- `scripts/mysql_bench.sh` notes-query benchmark
+- `scripts/soak_test.sh` soak profile
+- `scripts/health_snapshot.sh` operational snapshot
+- `scripts/backup.sh` / `scripts/restore.sh` backup and restore drill
 
 ## Troubleshooting
 

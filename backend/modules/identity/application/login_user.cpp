@@ -11,22 +11,37 @@ namespace imagenote {
 namespace identity {
 
 LoginUser::LoginUser(IUserRepository& users, ISessionRepository& sessions, IPasswordHasher& hasher,
-                     ITokenGenerator& tokens, IClock& clock, std::chrono::seconds session_ttl)
+                     ITokenGenerator& tokens, IClock& clock, std::chrono::seconds session_ttl,
+                     ILoginRateLimiter& rate_limiter)
     : users_(users),
       sessions_(sessions),
       hasher_(hasher),
       tokens_(tokens),
       clock_(clock),
-      session_ttl_(session_ttl) {
+      session_ttl_(session_ttl),
+      rate_limiter_(rate_limiter) {
   auto dummy = hasher_.Hash("dummy-password-for-login-timing");
   if (dummy.ok()) {
     dummy_hash_ = std::move(dummy).value();
   }
 }
 
-Result<LoginUserResult> LoginUser::Execute(std::string_view username,
-                                           std::string_view password) const {
+Result<LoginUserResult> LoginUser::Execute(std::string_view username, std::string_view password,
+                                           std::string_view client_ip) const {
   auto normalized = NormalizeUsername(username);
+
+  LoginAttempt attempt;
+  attempt.username = normalized.ok() ? normalized.value() : "invalid";
+  attempt.client_ip = std::string(client_ip);
+  auto allowed = rate_limiter_.AllowAttempt(attempt);
+  if (!allowed.ok()) {
+    return Result<LoginUserResult>::Err(allowed.error());
+  }
+  if (!allowed.value()) {
+    return Result<LoginUserResult>::Err(
+        internal::ErrorWith(ErrorCode::kRateLimited, "too many login attempts", "rate limited"));
+  }
+
   if (!normalized.ok()) {
     return Result<LoginUserResult>::Err(internal::Unauthenticated());
   }
@@ -61,6 +76,11 @@ Result<LoginUserResult> LoginUser::Execute(std::string_view username,
   if (!verified.value()) {
     return Result<LoginUserResult>::Err(internal::Unauthenticated());
   }
+
+  // Do not fail an otherwise valid login if the cache reset is unavailable;
+  // the counter will expire naturally.
+  const Status reset = rate_limiter_.Reset(attempt);
+  (void)reset;
 
   auto generated = tokens_.Generate();
   if (!generated.ok()) {

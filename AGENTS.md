@@ -31,6 +31,12 @@ source ./env.sh
 ./scripts/format_check.sh          # clang-format --dry-run --Werror; exits 2 if unavailable
 ./scripts/start_all.sh             # start MySQL, Redis, backend and Vite
 ./scripts/stop_all.sh              # stop the stack; --keep-deps keeps MySQL/Redis
+./scripts/health_snapshot.sh       # health, bRPC, MySQL, Redis and host snapshot
+./scripts/load_test.py             # HTTP load test (read/me/detail/interactions/upload)
+./scripts/mysql_bench.sh           # notes-list query benchmark via mysqlslap
+./scripts/soak_test.sh             # 4-hour soak profile with RSS/socket samples
+./scripts/backup.sh                # MySQL dump + uploads archive + checksums
+./scripts/restore.sh --from DIR --yes  # destructive restore drill
 
 cd frontend
 npm install
@@ -82,6 +88,14 @@ ctest --test-dir build --output-on-failure -L unit
 - Interaction checks Note existence through the Note application query port.
   Comment content is plain text; likes use the unique `(user_id, note_id)` key
   and are idempotent. Deleting a note cascades comments/likes.
+- Login rate limiting uses the atomic `ICache::Increment` port and fails
+  closed when Redis is unavailable. Keep the limiter in the Identity
+  application path, not in HTTP handlers.
+- Maintenance runs on one dedicated thread: expired sessions plus orphan media
+  older than the configured grace period. Media cleanup must claim rows with
+  the atomic unreferenced check, delete storage, then delete metadata; leave
+  failed rows in `deleting` state for retry. It must never delete referenced or
+  recent media.
 - The Vue client lives in `frontend/`; API access goes through `src/api/` and
   the uniform envelope/error contract. Keep user text as plain text: no
   `v-html`. Bearer tokens stay in `sessionStorage` per
@@ -90,6 +104,12 @@ ctest --test-dir build --output-on-failure -L unit
 - Vite proxies `/api` to the bRPC gateway and serves `/uploads/*` from the
   local storage root only in development. Production images go through Nginx;
   do not route them through bRPC or the Vite dev middleware.
+- Performance-sensitive list queries must batch-load related rows; do not add
+  per-item MySQL queries on a page. The notes list uses one `IN (...)` query for
+  `note_media`; keep that property when changing list repositories.
+- Backups combine a consistent MySQL dump and a separate uploads archive.
+  Restore is destructive and requires `--yes`; verify `SHA256SUMS` first.
+  Load-test results are local baselines, not capacity promises.
 - Do not commit build outputs, `frontend/node_modules`, `frontend/dist`,
-  `.deps/`, brpc sources, logs, uploads, or secrets. Do not claim a build or
-  test passed without running it.
+  `.deps/`, brpc sources, logs, uploads, `var/backups`, or secrets. Do not claim
+  a build or test passed without running it.

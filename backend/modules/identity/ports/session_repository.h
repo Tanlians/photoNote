@@ -24,7 +24,8 @@ class ISessionRepository {
   virtual Status Revoke(std::uint64_t session_id,
                         std::chrono::system_clock::time_point revoked_at) = 0;
 
-  virtual Status DeleteExpired(std::chrono::system_clock::time_point now) = 0;
+  // Deletes expired sessions and returns the number of removed rows.
+  virtual Result<std::uint64_t> DeleteExpired(std::chrono::system_clock::time_point now) = 0;
 };
 
 }  // namespace identity

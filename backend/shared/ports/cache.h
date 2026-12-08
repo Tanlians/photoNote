@@ -2,6 +2,7 @@
 #define IMAGENOTE_SHARED_PORTS_CACHE_H_
 
 #include <chrono>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -19,6 +20,12 @@ class ICache {
   virtual Result<std::optional<std::string>> Get(std::string_view key) = 0;
   virtual Status Set(std::string_view key, std::string_view value, std::chrono::seconds ttl) = 0;
   virtual Status Delete(std::string_view key) = 0;
+
+  // Atomically increments a counter, setting the TTL on first creation.
+  // Returns the value after increment. Used by rate limiters where a
+  // check-then-write sequence would race across bthreads.
+  virtual Result<std::uint64_t> Increment(std::string_view key, std::chrono::seconds ttl) = 0;
+
   virtual Status Ping() = 0;
 };
 

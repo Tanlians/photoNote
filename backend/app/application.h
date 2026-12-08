@@ -20,6 +20,7 @@ class GatewayCore;
 class GatewayService;
 class HealthHandler;
 class LocalFileStorage;
+class MaintenanceService;
 class MySqlClient;
 class RedisCache;
 class Router;
@@ -27,6 +28,8 @@ class TaskExecutor;
 
 namespace identity {
 class AuthenticateSession;
+class CacheLoginRateLimiter;
+class CleanupExpiredSessions;
 class GetCurrentUser;
 class GetUser;
 class IdentityHandlers;
@@ -41,6 +44,7 @@ class UpdateProfile;
 }  // namespace identity
 
 namespace media {
+class CleanupOrphanMedia;
 class DeleteImage;
 class GetImage;
 class GetMediaReference;
@@ -112,6 +116,7 @@ class Application {
 
   std::unique_ptr<identity::MySqlUserRepository> user_repository_;
   std::unique_ptr<identity::MySqlSessionRepository> session_repository_;
+  std::unique_ptr<identity::CacheLoginRateLimiter> login_rate_limiter_;
   std::unique_ptr<TaskExecutor> hash_executor_;
   std::unique_ptr<identity::OpenSslPasswordHasher> password_hasher_;
   std::unique_ptr<identity::SecureTokenGenerator> token_generator_;
@@ -122,6 +127,7 @@ class Application {
   std::unique_ptr<identity::GetUser> get_user_;
   std::unique_ptr<identity::UpdateProfile> update_profile_;
   std::unique_ptr<identity::AuthenticateSession> authenticate_session_;
+  std::unique_ptr<identity::CleanupExpiredSessions> cleanup_expired_sessions_;
   std::unique_ptr<identity::IdentityHandlers> identity_handlers_;
 
   std::unique_ptr<media::MySqlMediaRepository> media_repository_;
@@ -155,7 +161,10 @@ class Application {
   std::unique_ptr<interaction::InteractionHandlers> interaction_handlers_;
 
   std::unique_ptr<media::DeleteImage> delete_image_;
+  std::unique_ptr<media::CleanupOrphanMedia> cleanup_orphan_media_;
   std::unique_ptr<media::MediaHandlers> media_handlers_;
+
+  std::unique_ptr<MaintenanceService> maintenance_;
 
   std::unique_ptr<HealthHandler> health_;
   std::unique_ptr<Router> router_;

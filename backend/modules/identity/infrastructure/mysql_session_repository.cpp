@@ -95,13 +95,14 @@ Status MySqlSessionRepository::Revoke(std::uint64_t session_id,
   return Status::Ok();
 }
 
-Status MySqlSessionRepository::DeleteExpired(std::chrono::system_clock::time_point now) {
+Result<std::uint64_t> MySqlSessionRepository::DeleteExpired(
+    std::chrono::system_clock::time_point now) {
   const std::string sql = "DELETE FROM user_sessions WHERE expires_at <= ?";
   auto result = client_.Execute(sql, {MySqlParam(internal::FormatUtc(now))});
   if (!result.ok()) {
-    return Status::Err(result.error());
+    return Result<std::uint64_t>::Err(result.error());
   }
-  return Status::Ok();
+  return Result<std::uint64_t>::Ok(result.value().affected_rows);
 }
 
 }  // namespace identity

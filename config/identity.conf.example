@@ -11,3 +11,8 @@ password.queue_capacity=64
 
 # Random token entropy in bytes (32 bytes = 256 bits).
 token.bytes=32
+
+# Login rate limiting. Counters are keyed by username + client IP and reset
+# after a successful login. Redis is required for these keys.
+login.max_attempts=5
+login.window_seconds=900

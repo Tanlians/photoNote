@@ -17,7 +17,7 @@ Verified on 2026-11-30.
 | clang-format | 14.0.0 | `.deps/prefix` |
 | Redis | 8.0.6 (`/usr/local`) / 8.6.2 package | system |
 | MySQL | 8.0.46 | user-local `.deps/root/usr`, port 3307 |
-| Node/npm | v24.14.1 / 11.11.0 | system (frontend not started) |
+| Node/npm | v24.14.1 / 11.11.0 | system (frontend build/test verified) |
 
 ## Environment
 
@@ -25,7 +25,7 @@ Verified on 2026-11-30.
 `PKG_CONFIG_PATH`, `PATH`, and `LD_LIBRARY_PATH`. Always:
 
 ```bash
-cd /home/land/lllttt/imagenote_phase1
+cd /home/land/lllttt/bbrpc
 source ./env.sh
 ```
 
@@ -63,6 +63,7 @@ ctest --test-dir build --output-on-failure -L unit
   reproduce `.deps` or install system packages. Existing brpc sources and
   `.deps` are gitignored.
 - MySQL is a user-local 8.0.46 instance on 127.0.0.1:3307, not a system service.
-- No TLS, auth, rate limiting, CORS or upload limits are enabled yet.
+- Bearer auth, login rate limiting and upload limits are implemented; TLS,
+  production CORS policy and HttpOnly cookie/CSRF remain deployment work.
 - The root disk had limited free space during Phase 1; monitor build/image/MySQL
-  growth and back up databases/images off-machine before later phases.
+  growth and back up databases/images off-machine.

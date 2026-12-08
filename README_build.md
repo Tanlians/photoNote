@@ -27,7 +27,7 @@ apt 包中提取到了工程内的用户目录。无需 root 权限。
 先加载环境变量：
 
 ```bash
-cd /home/land/lllttt/imagenote_phase1
+cd /home/land/lllttt/bbrpc
 source env.sh
 ```
 
@@ -52,7 +52,7 @@ brpc-1.18.0/build/output/include/brpc/...
 echo 示例已经用同一套依赖构建完成：
 
 ```bash
-cd /home/land/lllttt/imagenote_phase1/brpc-1.18.0/example/echo_c++/build
+cd /home/land/lllttt/bbrpc/brpc-1.18.0/example/echo_c++/build
 
 # 终端 1
 ./echo_server
@@ -67,7 +67,7 @@ cd /home/land/lllttt/imagenote_phase1/brpc-1.18.0/example/echo_c++/build
 如果需要从头重建该示例：
 
 ```bash
-cd /home/land/lllttt/imagenote_phase1
+cd /home/land/lllttt/bbrpc
 source env.sh
 cd brpc-1.18.0/example/echo_c++
 rm -rf build

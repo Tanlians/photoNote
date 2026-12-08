@@ -346,6 +346,43 @@ Status ApplyEntry(const Entry& entry, AppConfig& config) {
     return Status::Ok();
   }
 
+  if (key == "maintenance.interval_seconds") {
+    const auto parsed = ParseUnsigned(entry);
+    if (!parsed.ok()) {
+      return Status::Err(parsed.error());
+    }
+    if (parsed.value() != 0 && (parsed.value() < 60 || parsed.value() > 86400)) {
+      return Status::Err(EntryError(entry, "must be 0 or between 60 and 86400"));
+    }
+    config.maintenance.interval_seconds = static_cast<int>(parsed.value());
+    return Status::Ok();
+  }
+  if (key == "maintenance.orphan_media_age_seconds") {
+    const auto parsed = ParseUnsigned(entry);
+    if (!parsed.ok()) {
+      return Status::Err(parsed.error());
+    }
+    const Status range =
+        RequireRange<unsigned long long>(entry, parsed.value(), 60, 30ull * 24 * 3600);
+    if (!range.ok()) {
+      return range;
+    }
+    config.maintenance.orphan_media_age_seconds = parsed.value();
+    return Status::Ok();
+  }
+  if (key == "maintenance.batch_size") {
+    const auto parsed = ParseUnsigned(entry);
+    if (!parsed.ok()) {
+      return Status::Err(parsed.error());
+    }
+    const Status range = RequireRange<unsigned long long>(entry, parsed.value(), 1, 1000);
+    if (!range.ok()) {
+      return range;
+    }
+    config.maintenance.batch_size = static_cast<std::size_t>(parsed.value());
+    return Status::Ok();
+  }
+
   if (key == "log.level") {
     if (entry.value == "debug") {
       config.log.level = LogLevel::kDebug;

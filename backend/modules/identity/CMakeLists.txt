@@ -15,6 +15,7 @@ imagenote_enable_warnings(imagenote_identity_domain)
 
 add_library(imagenote_identity_application STATIC
   application/authenticate_session.cpp
+  application/cleanup_expired_sessions.cpp
   application/get_current_user.cpp
   application/get_user.cpp
   application/login_user.cpp
@@ -35,6 +36,7 @@ imagenote_enable_warnings(imagenote_identity_application)
 
 add_library(imagenote_identity_infrastructure STATIC
   infrastructure/base64url.cpp
+  infrastructure/cache_login_rate_limiter.cpp
   infrastructure/mysql_mapping.cpp
   infrastructure/mysql_session_repository.cpp
   infrastructure/mysql_user_repository.cpp

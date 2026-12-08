@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <memory>
@@ -83,6 +84,13 @@ std::string UniqueUsername() {
   return "media_" + std::to_string(::getpid()) + "_" + std::to_string(counter++);
 }
 
+std::uint64_t UniqueSeed() {
+  static std::atomic<std::uint64_t> counter{0};
+  const auto now = std::chrono::steady_clock::now().time_since_epoch().count();
+  return (static_cast<std::uint64_t>(::getpid()) << 32) ^ static_cast<std::uint64_t>(now) ^
+         counter.fetch_add(1);
+}
+
 class MediaRepositoryIntegrationTest : public ::testing::Test {
  protected:
   void SetUp() override {
@@ -117,7 +125,7 @@ class MediaRepositoryIntegrationTest : public ::testing::Test {
   }
 
   MediaObject NewObject() {
-    FakeRandom random(11);
+    FakeRandom random(UniqueSeed());
     auto key = ObjectKey::Generate(random);
     EXPECT_TRUE(key.ok());
     const auto now = std::chrono::system_clock::now();
@@ -139,6 +147,63 @@ class MediaRepositoryIntegrationTest : public ::testing::Test {
   std::string username_;
   std::uint64_t owner_id_ = 0;
 };
+
+TEST_F(MediaRepositoryIntegrationTest, MaintenanceQueriesIgnoreReferencedMedia) {
+  MySqlMediaRepository repository(*client_);
+  const auto now = std::chrono::system_clock::now();
+  MediaObject object = NewObject();
+  object.created_at = now - std::chrono::hours{2};
+  object.updated_at = object.created_at;
+  auto id = repository.Create(object);
+  ASSERT_TRUE(id.ok()) << id.error().detail;
+
+  auto note = client_->Execute(
+      "INSERT INTO notes (author_user_id, title, content, created_at, updated_at) "
+      "VALUES (?, ?, ?, ?, ?)",
+      {owner_id_, std::string("media maintenance"), std::string("body"),
+       std::string("2026-01-01 00:00:00"), std::string("2026-01-01 00:00:00")});
+  ASSERT_TRUE(note.ok()) << note.error().detail;
+  const std::uint64_t note_id = note.value().last_insert_id;
+  ASSERT_NE(note_id, 0u);
+  auto link =
+      client_->Execute("INSERT INTO note_media (note_id, media_id, sort_order) VALUES (?, ?, 0)",
+                       {note_id, id.value()});
+  ASSERT_TRUE(link.ok()) << link.error().detail;
+
+  auto referenced = repository.ListOrphanedBefore(now, 1000);
+  ASSERT_TRUE(referenced.ok()) << referenced.error().detail;
+  for (const MediaObject& candidate : referenced.value()) {
+    EXPECT_NE(candidate.id, id.value());
+  }
+  auto claimed_referenced = repository.MarkDeletingIfUnreferenced(id.value(), now, now);
+  ASSERT_TRUE(claimed_referenced.ok());
+  EXPECT_FALSE(claimed_referenced.value());
+
+  auto unlink = client_->Execute("DELETE FROM notes WHERE id = ?", {note_id});
+  ASSERT_TRUE(unlink.ok()) << unlink.error().detail;
+
+  auto orphans = repository.ListOrphanedBefore(now, 1000);
+  ASSERT_TRUE(orphans.ok()) << orphans.error().detail;
+  bool found = false;
+  for (const MediaObject& candidate : orphans.value()) {
+    if (candidate.id == id.value()) found = true;
+  }
+  EXPECT_TRUE(found);
+
+  auto claimed = repository.MarkDeletingIfUnreferenced(id.value(), now, now);
+  ASSERT_TRUE(claimed.ok()) << claimed.error().detail;
+  EXPECT_TRUE(claimed.value());
+
+  auto deleting = repository.ListDeletingBefore(now + std::chrono::hours{1}, 1000);
+  ASSERT_TRUE(deleting.ok()) << deleting.error().detail;
+  found = false;
+  for (const MediaObject& candidate : deleting.value()) {
+    if (candidate.id == id.value()) found = true;
+  }
+  EXPECT_TRUE(found);
+
+  ASSERT_TRUE(repository.Delete(id.value()).ok());
+}
 
 TEST_F(MediaRepositoryIntegrationTest, CreateFindMarkDeletingAndDelete) {
   MySqlMediaRepository repository(*client_);

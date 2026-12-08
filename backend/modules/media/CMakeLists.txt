@@ -12,6 +12,7 @@ target_link_libraries(imagenote_media_domain
 imagenote_enable_warnings(imagenote_media_domain)
 
 add_library(imagenote_media_application STATIC
+  application/cleanup_orphan_media.cpp
   application/delete_image.cpp
   application/get_image.cpp
   application/get_media_reference.cpp

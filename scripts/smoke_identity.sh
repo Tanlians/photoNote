@@ -93,6 +93,8 @@ password.iterations=5000
 password.hash_workers=2
 password.queue_capacity=32
 token.bytes=32
+login.max_attempts=3
+login.window_seconds=60
 EOF
 
 echo "Applying migrations..."
@@ -194,6 +196,26 @@ AFTER_LOGOUT="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' \
   http://127.0.0.1:18182/api/v1/user/me -H "Authorization: Bearer ${TOKEN}")"
 [[ "${AFTER_LOGOUT}" == "401" ]] || { echo "FAIL: token still valid after logout (${AFTER_LOGOUT})" >&2; exit 1; }
 
+# Login rate limit: three failed attempts are allowed, the fourth is 429 and
+# blocks even the correct password until the window expires.
+for _ in 1 2 3; do
+  LIMITED_CODE="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' \
+    -X POST http://127.0.0.1:18182/api/v1/user/login \
+    -H 'Content-Type: application/json' \
+    -d "{\"username\":\"${USERNAME}\",\"password\":\"wrong-password\"}")"
+  [[ "${LIMITED_CODE}" == "401" ]] || { echo "FAIL: rate-limit warmup ${LIMITED_CODE}" >&2; exit 1; }
+done
+BLOCKED_CODE="$(curl -sS --max-time 5 -o "${TMP_DIR}/blocked.json" -w '%{http_code}' \
+  -X POST http://127.0.0.1:18182/api/v1/user/login \
+  -H 'Content-Type: application/json' \
+  -d "{\"username\":\"${USERNAME}\",\"password\":\"wrong-password\"}")"
+[[ "${BLOCKED_CODE}" == "429" ]] || { echo "FAIL: expected 429, got ${BLOCKED_CODE}" >&2; cat "${TMP_DIR}/blocked.json" >&2; exit 1; }
+BLOCKED_CORRECT="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' \
+  -X POST http://127.0.0.1:18182/api/v1/user/login \
+  -H 'Content-Type: application/json' \
+  -d "{\"username\":\"${USERNAME}\",\"password\":\"${PASSWORD}\"}")"
+[[ "${BLOCKED_CORRECT}" == "429" ]] || { echo "FAIL: rate limit did not block valid credentials ${BLOCKED_CORRECT}" >&2; exit 1; }
+
 if grep -qF "${PASSWORD}" "${LOG}"; then
   echo "FAIL: password leaked into the server log" >&2
   exit 1
@@ -203,4 +225,4 @@ if grep -qF "${TOKEN}" "${LOG}"; then
   exit 1
 fi
 
-echo "PASS: register, duplicate, concurrent duplicate, wrong login, login, me, public user, profile, logout, token revocation, log redaction"
+echo "PASS: register, duplicate, concurrent duplicate, wrong login, login, me, public user, profile, logout, token revocation, login rate limiting, log redaction"

@@ -213,6 +213,54 @@ Status RedisCache::Delete(std::string_view key) {
   return Status::Ok();
 }
 
+Result<std::uint64_t> RedisCache::Increment(std::string_view key, std::chrono::seconds ttl) {
+  if (ttl.count() <= 0) {
+    return Result<std::uint64_t>::Err(
+        CacheError(ErrorCode::kInvalidArgument, "invalid cache TTL", "TTL must be positive"));
+  }
+  auto full_key = BuildKey(impl_->prefix, key);
+  if (!full_key.ok()) {
+    return Result<std::uint64_t>::Err(full_key.error());
+  }
+  const std::string ttl_string = std::to_string(ttl.count());
+  // INCR and EXPIRE must be atomic; otherwise a crash between the two commands
+  // can leave a permanently locked rate-limit key.
+  constexpr char kScript[] =
+      "local current = redis.call('INCR', KEYS[1])\n"
+      "if current == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end\n"
+      "return current";
+
+  const std::array<butil::StringPiece, 5> parts{
+      butil::StringPiece("EVAL"), butil::StringPiece(kScript, sizeof(kScript) - 1),
+      butil::StringPiece("1"), butil::StringPiece(full_key.value().data(), full_key.value().size()),
+      butil::StringPiece(ttl_string.data(), ttl_string.size())};
+  brpc::RedisRequest request;
+  if (!request.AddCommandByComponents(parts.data(), parts.size())) {
+    return Result<std::uint64_t>::Err(
+        CacheError(ErrorCode::kInternal, "cache error", "failed to build redis command"));
+  }
+
+  brpc::RedisResponse response;
+  const Status called = impl_->Call(request, &response);
+  if (!called.ok()) {
+    return Result<std::uint64_t>::Err(called.error());
+  }
+  if (response.reply_size() == 0) {
+    return Result<std::uint64_t>::Err(
+        CacheError(ErrorCode::kInternal, "cache error", "empty redis reply"));
+  }
+  const brpc::RedisReply& reply = response.reply(0);
+  if (reply.is_error()) {
+    return Result<std::uint64_t>::Err(
+        CacheError(ErrorCode::kUnavailable, "cache unavailable", "redis error reply"));
+  }
+  if (!reply.is_integer() || reply.integer() < 0) {
+    return Result<std::uint64_t>::Err(
+        CacheError(ErrorCode::kUnavailable, "cache unavailable", "unexpected redis reply"));
+  }
+  return Result<std::uint64_t>::Ok(static_cast<std::uint64_t>(reply.integer()));
+}
+
 Status RedisCache::Ping() {
   const std::array<butil::StringPiece, 1> parts{butil::StringPiece("PING")};
   brpc::RedisRequest request;

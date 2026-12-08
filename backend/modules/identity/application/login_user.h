@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "modules/identity/domain/user.h"
+#include "modules/identity/ports/login_rate_limiter.h"
 #include "modules/identity/ports/password_hasher.h"
 #include "modules/identity/ports/session_repository.h"
 #include "modules/identity/ports/token_generator.h"
@@ -25,9 +26,11 @@ struct LoginUserResult {
 class LoginUser {
  public:
   LoginUser(IUserRepository& users, ISessionRepository& sessions, IPasswordHasher& hasher,
-            ITokenGenerator& tokens, IClock& clock, std::chrono::seconds session_ttl);
+            ITokenGenerator& tokens, IClock& clock, std::chrono::seconds session_ttl,
+            ILoginRateLimiter& rate_limiter);
 
-  Result<LoginUserResult> Execute(std::string_view username, std::string_view password) const;
+  Result<LoginUserResult> Execute(std::string_view username, std::string_view password,
+                                  std::string_view client_ip) const;
 
  private:
   IUserRepository& users_;
@@ -36,6 +39,7 @@ class LoginUser {
   ITokenGenerator& tokens_;
   IClock& clock_;
   std::chrono::seconds session_ttl_;
+  ILoginRateLimiter& rate_limiter_;
   // Used to keep unknown-user logins close to the cost of a real verification.
   std::string dummy_hash_;
 };

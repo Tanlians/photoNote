@@ -1,6 +1,7 @@
 #ifndef IMAGENOTE_PLATFORM_REDIS_REDIS_CACHE_H_
 #define IMAGENOTE_PLATFORM_REDIS_REDIS_CACHE_H_
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -24,6 +25,7 @@ class RedisCache final : public ICache {
   Result<std::optional<std::string>> Get(std::string_view key) override;
   Status Set(std::string_view key, std::string_view value, std::chrono::seconds ttl) override;
   Status Delete(std::string_view key) override;
+  Result<std::uint64_t> Increment(std::string_view key, std::chrono::seconds ttl) override;
   Status Ping() override;
 
   static Result<std::string> BuildKey(std::string_view prefix, std::string_view logical_key);

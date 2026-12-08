@@ -7,6 +7,11 @@
 > Phase 5 Interaction 已实现，见 `docs/architecture/interaction-implementation-plan.md`。
 > Phase 6 Vue 前端已实现，见 `frontend/README.md` 与
 > `docs/adr/0006-frontend-token-storage.md`。
+> Phase 7 已实现安全与维护切片、notes 列表 N+1 优化、HTTP/MySQL 压测工具、
+> 短时负载验证、健康快照、soak 包装脚本及本地备份/恢复演练。长时 soak、
+> Nginx 图片压测、异机备份和 Prometheus/Grafana 仍需目标环境执行。见
+> `docs/runbooks/operations.md`、`docs/adr/0007-login-rate-limiting.md` 与
+> `docs/adr/0008-background-maintenance.md`。
 
 ## 实现状态（2026-12-07）
 
@@ -22,12 +27,17 @@
   覆盖真实 MySQL CRUD/Session/过期；`smoke_identity.sh` 覆盖完整 HTTP 流程和并发
   重复注册；Phase 1 smoke 不回归。
 
+Phase 7 已完成的安全/维护增量：
+
+- 登录限频：`ICache::Increment` 原子计数 + `CacheLoginRateLimiter`，HTTP 429。
+- 过期 Session 定期清理：`CleanupExpiredSessions` + `MaintenanceService`。
+- 孤儿图片清理：`CleanupOrphanMedia`，仅删除超过宽限期的无引用图片。
+
 仍未完成/后续：
 
-- 登录限频（Phase 7，需先扩展 `ICache` 原子计数）。
-- 过期 Session 的定期清理任务（当前只做惰性过期判断，`DeleteExpired` 已有仓储实现）。
-- 登录不存在用户时已用进程启动时生成的 dummy hash 对齐验证成本；后续可评估固定
-  参数或独立 timing 测试。
+- 压测、soak、监控、备份恢复演练和 HttpOnly Cookie 方案。
+- 登录不存在用户时的 dummy hash timing 已有实现；后续可补独立 timing 测试。
+- 多实例部署时需要共享调度或外部清理任务。
 
 ## 0. Phase 2.0 修订：契约与传输层前置能力
 
@@ -394,7 +404,8 @@ imagenote_shared
 - Identity infrastructure 才 include `platform/mysql`、`platform/crypto`、`platform/executor`。
 - Identity http 不 include `platform/mysql`/`platform/redis`。
 - `users`/`user_sessions` 迁移可应用、可重复执行、checksum 稳定。
-- 6 个 Identity API 通过统一 envelope、request_id、401/409；429 延后到 Phase 7。
+- 6 个 Identity API 通过统一 envelope、request_id、401/409；Phase 7 已加入 429
+  登录限频，见 ADR 0007。
 - 密码/Token 不出现在日志；错误响应不泄漏内部细节。
 - 并发重复注册、过期/撤销 Token 有测试。
 - 密码哈希不在 bthread 上阻塞。
@@ -411,7 +422,7 @@ imagenote_shared
 3. 哈希执行：独立有界 CPU executor + bthread 友好等待；队列满返回 503。
 4. Token：Bearer + 32 字节随机 token，数据库只存 SHA-256 hex。
 5. Session：固定 7 天，多 Session，logout 撤销，惰性过期。
-6. 登录限频：Phase 7 再做；Phase 2 不承诺 429。
+6. 登录限频：Phase 2 未实现；Phase 7 已通过原子缓存计数与 ADR 0007 落地。
 7. 配置：独立 `config/identity.conf`；不在 `AppConfig` 中掺业务字段。
 8. 迁移编号：`0002 users` + `0003 sessions`。
 9. `http_demo`/`docs/superpowers`：保留，不删除。

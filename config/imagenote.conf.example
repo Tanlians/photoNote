@@ -43,5 +43,11 @@ storage.max_object_bytes=10485760
 storage.worker_threads=2
 storage.queue_capacity=64
 
+# Background cleanup: expired sessions and unreferenced images.
+# interval_seconds=0 disables the maintenance thread.
+maintenance.interval_seconds=900
+maintenance.orphan_media_age_seconds=86400
+maintenance.batch_size=100
+
 log.level=info
 log.sink=stderr
