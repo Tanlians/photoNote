@@ -21,7 +21,11 @@ Result<NoteWithMedia> GetNote::Execute(std::uint64_t note_id) const {
   if (!found.value().has_value()) {
     return Result<NoteWithMedia>::Err(Error{ErrorCode::kNotFound, "note not found", "", ""});
   }
-  return Result<NoteWithMedia>::Ok(std::move(found).value().value());
+  NoteWithMedia result = std::move(found).value().value();
+  // View counting is best-effort; a failed counter must not hide the note.
+  (void)repository_.IncrementViewCount(note_id);
+  ++result.note.view_count;
+  return Result<NoteWithMedia>::Ok(std::move(result));
 }
 
 }  // namespace note

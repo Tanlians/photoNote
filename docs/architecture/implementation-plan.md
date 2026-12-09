@@ -13,6 +13,8 @@
 > 环境执行。见 `docs/runbooks/operations.md`、`docs/adr/0007-login-rate-limiting.md`、
 > `docs/adr/0008-background-maintenance.md` 与
 > `docs/adr/0011-media-storage-integrity.md`。
+> Phase 8 已实现浏览计数、点赞/浏览排行榜、游标分页的完整榜单页和前端图片灯箱，见
+> `docs/adr/0013-note-view-ranking-and-lightbox.md` 与 `docs/api/notes.md`。
 
 ## 实现状态（2026-12-07）
 

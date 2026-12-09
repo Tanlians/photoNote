@@ -16,7 +16,12 @@ namespace imagenote {
 namespace note {
 namespace {
 
-constexpr char kSelectColumns[] = "id, author_user_id, title, content, created_at, updated_at";
+constexpr char kSelectColumns[] =
+    "id, author_user_id, title, content, view_count, created_at, updated_at";
+
+constexpr char kSelectColumnsAliased[] =
+    "n.id AS id, n.author_user_id AS author_user_id, n.title AS title, n.content AS content, "
+    "n.view_count AS view_count, n.created_at AS created_at, n.updated_at AS updated_at";
 
 Error MappingError(std::string detail) {
   return Error{ErrorCode::kInternal, "note mapping failed", std::move(detail), ""};
@@ -31,6 +36,8 @@ Result<Note> NoteFromRow(const MySqlRow& row) {
   if (!title.ok()) return Result<Note>::Err(title.error());
   auto content = internal::StringField(row, "content");
   if (!content.ok()) return Result<Note>::Err(content.error());
+  auto view_count = internal::UInt64Field(row, "view_count");
+  if (!view_count.ok()) return Result<Note>::Err(view_count.error());
   auto created = internal::TimeField(row, "created_at");
   if (!created.ok()) return Result<Note>::Err(created.error());
   auto updated = internal::TimeField(row, "updated_at");
@@ -41,6 +48,7 @@ Result<Note> NoteFromRow(const MySqlRow& row) {
   note.author_user_id = author.value();
   note.title = std::move(title).value();
   note.content = std::move(content).value();
+  note.view_count = view_count.value();
   note.created_at = created.value();
   note.updated_at = updated.value();
   return Result<Note>::Ok(std::move(note));
@@ -148,6 +156,13 @@ Status MySqlNoteRepository::Update(const Note& note, const std::vector<std::uint
 Status MySqlNoteRepository::Delete(std::uint64_t note_id) {
   auto deleted = client_.Execute("DELETE FROM notes WHERE id = ?", {MySqlParam(note_id)});
   if (!deleted.ok()) return Status::Err(deleted.error());
+  return Status::Ok();
+}
+
+Status MySqlNoteRepository::IncrementViewCount(std::uint64_t note_id) {
+  auto updated = client_.Execute("UPDATE notes SET view_count = view_count + 1 WHERE id = ?",
+                                 {MySqlParam(note_id)});
+  if (!updated.ok()) return Status::Err(updated.error());
   return Status::Ok();
 }
 
@@ -267,6 +282,101 @@ Result<NotePage> MySqlNoteRepository::ListByUser(std::uint64_t author_user_id,
                                                  const std::optional<NoteCursor>& cursor,
                                                  std::size_t limit) {
   return ListWithAuthor(author_user_id, cursor, limit);
+}
+
+Result<RankingPage> MySqlNoteRepository::ListRanked(RankingSort sort,
+                                                    const std::optional<RankingCursor>& cursor,
+                                                    std::size_t limit) {
+  const bool by_likes = sort == RankingSort::kLikes;
+  std::vector<MySqlParam> params;
+  std::string sql;
+
+  if (by_likes) {
+    sql =
+        "SELECT ranked.id AS id, ranked.author_user_id AS author_user_id, "
+        "ranked.title AS title, ranked.content AS content, "
+        "ranked.view_count AS view_count, ranked.created_at AS created_at, "
+        "ranked.updated_at AS updated_at, ranked.like_count AS like_count, "
+        "ranked.comment_count AS comment_count "
+        "FROM ("
+        "SELECT n.id AS id, n.author_user_id AS author_user_id, n.title AS title, "
+        "n.content AS content, n.view_count AS view_count, n.created_at AS created_at, "
+        "n.updated_at AS updated_at, COALESCE(l.like_count, 0) AS like_count, "
+        "COALESCE(c.comment_count, 0) AS comment_count "
+        "FROM notes n "
+        "LEFT JOIN (SELECT note_id, COUNT(*) AS like_count FROM note_likes GROUP BY note_id) l "
+        "ON l.note_id = n.id "
+        "LEFT JOIN (SELECT note_id, COUNT(*) AS comment_count FROM comments GROUP BY note_id) c "
+        "ON c.note_id = n.id"
+        ") ranked";
+    if (cursor.has_value()) {
+      const std::string time = internal::FormatUtc(cursor->created_at);
+      sql +=
+          " WHERE (ranked.like_count < ? OR (ranked.like_count = ? AND "
+          "(ranked.created_at < ? OR (ranked.created_at = ? AND ranked.id < ?))))";
+      params.emplace_back(cursor->score);
+      params.emplace_back(cursor->score);
+      params.emplace_back(time);
+      params.emplace_back(time);
+      params.emplace_back(cursor->id);
+    }
+    sql += " ORDER BY ranked.like_count DESC, ranked.created_at DESC, ranked.id DESC LIMIT ?";
+  } else {
+    sql = std::string("SELECT ") + kSelectColumnsAliased +
+          ", (SELECT COUNT(*) FROM note_likes l WHERE l.note_id = n.id) AS like_count"
+          ", (SELECT COUNT(*) FROM comments c WHERE c.note_id = n.id) AS comment_count"
+          " FROM notes n";
+    if (cursor.has_value()) {
+      const std::string time = internal::FormatUtc(cursor->created_at);
+      sql +=
+          " WHERE (n.view_count < ? OR (n.view_count = ? AND "
+          "(n.created_at < ? OR (n.created_at = ? AND n.id < ?))))";
+      params.emplace_back(cursor->score);
+      params.emplace_back(cursor->score);
+      params.emplace_back(time);
+      params.emplace_back(time);
+      params.emplace_back(cursor->id);
+    }
+    sql += " ORDER BY n.view_count DESC, n.created_at DESC, n.id DESC LIMIT ?";
+  }
+  params.emplace_back(static_cast<std::int64_t>(limit + 1));
+
+  auto result = client_.Execute(sql, params);
+  if (!result.ok()) return Result<RankingPage>::Err(result.error());
+
+  RankingPage page;
+  const std::size_t count = result.value().rows.size();
+  const std::size_t wanted = count > limit ? limit : count;
+  page.has_more = count > limit;
+  page.notes.reserve(wanted);
+  std::vector<std::uint64_t> note_ids;
+  note_ids.reserve(wanted);
+  for (std::size_t i = 0; i < wanted; ++i) {
+    const MySqlRow& row = result.value().rows[i];
+    auto note = NoteFromRow(row);
+    if (!note.ok()) return Result<RankingPage>::Err(note.error());
+    auto like_count = internal::UInt64Field(row, "like_count");
+    if (!like_count.ok()) return Result<RankingPage>::Err(like_count.error());
+    auto comment_count = internal::UInt64Field(row, "comment_count");
+    if (!comment_count.ok()) return Result<RankingPage>::Err(comment_count.error());
+
+    RankedNote item;
+    item.note.note = std::move(note).value();
+    item.like_count = like_count.value();
+    item.comment_count = comment_count.value();
+    note_ids.push_back(item.note.note.id);
+    page.notes.push_back(std::move(item));
+  }
+
+  auto media = LoadMediaIdsForNotes(note_ids);
+  if (!media.ok()) return Result<RankingPage>::Err(media.error());
+  for (RankedNote& item : page.notes) {
+    const auto found = media.value().find(item.note.note.id);
+    if (found != media.value().end()) {
+      item.note.media_ids = found->second;
+    }
+  }
+  return Result<RankingPage>::Ok(std::move(page));
 }
 
 }  // namespace note

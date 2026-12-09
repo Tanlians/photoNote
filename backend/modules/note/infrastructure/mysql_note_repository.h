@@ -10,6 +10,7 @@
 
 #include "modules/note/domain/note.h"
 #include "modules/note/domain/note_cursor.h"
+#include "modules/note/domain/ranking_cursor.h"
 #include "modules/note/ports/note_repository.h"
 #include "platform/mysql/mysql_client.h"
 #include "shared/result.h"
@@ -27,9 +28,12 @@ class MySqlNoteRepository final : public INoteRepository {
   Status Update(const Note& note, const std::vector<std::uint64_t>& media_ids,
                 std::chrono::system_clock::time_point updated_at) override;
   Status Delete(std::uint64_t note_id) override;
+  Status IncrementViewCount(std::uint64_t note_id) override;
   Result<NotePage> ListLatest(const std::optional<NoteCursor>& cursor, std::size_t limit) override;
   Result<NotePage> ListByUser(std::uint64_t author_user_id, const std::optional<NoteCursor>& cursor,
                               std::size_t limit) override;
+  Result<RankingPage> ListRanked(RankingSort sort, const std::optional<RankingCursor>& cursor,
+                                 std::size_t limit) override;
 
  private:
   Result<std::vector<std::uint64_t>> LoadMediaIds(std::uint64_t note_id);

@@ -20,8 +20,24 @@ export interface Note {
   title: string
   content: string
   media_ids: number[]
+  view_count: number
+  like_count?: number
+  comment_count?: number
   created_at: string
   updated_at: string
+}
+
+export interface RankedNote extends Note {
+  like_count: number
+  comment_count: number
+}
+
+export type RankingSort = 'likes' | 'views'
+
+export interface RankingPage {
+  sort: RankingSort
+  items: RankedNote[]
+  next_cursor: string | null
 }
 
 export interface Comment {

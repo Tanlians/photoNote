@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -62,6 +63,16 @@ class FakeNoteRepository final : public INoteRepository {
     return Status::Err(Error{ErrorCode::kNotFound, "note not found", "", ""});
   }
 
+  Status IncrementViewCount(std::uint64_t note_id) override {
+    for (NoteWithMedia& note : notes_) {
+      if (note.note.id == note_id) {
+        ++note.note.view_count;
+        return Status::Ok();
+      }
+    }
+    return Status::Err(Error{ErrorCode::kNotFound, "note not found", "", ""});
+  }
+
   Result<NotePage> ListLatest(const std::optional<NoteCursor>& cursor, std::size_t limit) override {
     return List(std::nullopt, cursor, limit);
   }
@@ -69,6 +80,56 @@ class FakeNoteRepository final : public INoteRepository {
   Result<NotePage> ListByUser(std::uint64_t author_user_id, const std::optional<NoteCursor>& cursor,
                               std::size_t limit) override {
     return List(author_user_id, cursor, limit);
+  }
+
+  Result<RankingPage> ListRanked(RankingSort sort, const std::optional<RankingCursor>& cursor,
+                                 std::size_t limit) override {
+    std::vector<RankedNote> ranked;
+    for (const NoteWithMedia& note : notes_) {
+      RankedNote item;
+      item.note = note;
+      item.like_count = like_counts_[note.note.id];
+      item.comment_count = comment_counts_[note.note.id];
+      ranked.push_back(std::move(item));
+    }
+    std::sort(ranked.begin(), ranked.end(), [sort](const RankedNote& lhs, const RankedNote& rhs) {
+      const std::uint64_t lhs_value =
+          sort == RankingSort::kLikes ? lhs.like_count : lhs.note.note.view_count;
+      const std::uint64_t rhs_value =
+          sort == RankingSort::kLikes ? rhs.like_count : rhs.note.note.view_count;
+      if (lhs_value != rhs_value) return lhs_value > rhs_value;
+      if (lhs.note.note.created_at != rhs.note.note.created_at) {
+        return lhs.note.note.created_at > rhs.note.note.created_at;
+      }
+      return lhs.note.note.id > rhs.note.note.id;
+    });
+    if (cursor.has_value()) {
+      ranked.erase(std::remove_if(ranked.begin(), ranked.end(),
+                                  [&](const RankedNote& item) {
+                                    const std::uint64_t score = sort == RankingSort::kLikes
+                                                                    ? item.like_count
+                                                                    : item.note.note.view_count;
+                                    if (score != cursor->score) return score > cursor->score;
+                                    if (item.note.note.created_at != cursor->created_at) {
+                                      return item.note.note.created_at > cursor->created_at;
+                                    }
+                                    return item.note.note.id >= cursor->id;
+                                  }),
+                   ranked.end());
+    }
+    RankingPage page;
+    page.has_more = ranked.size() > limit;
+    if (page.has_more) ranked.resize(limit);
+    page.notes = std::move(ranked);
+    return Result<RankingPage>::Ok(std::move(page));
+  }
+
+  void SetLikeCount(std::uint64_t note_id, std::uint64_t count) {
+    like_counts_[note_id] = count;
+  }
+
+  void SetCommentCount(std::uint64_t note_id, std::uint64_t count) {
+    comment_counts_[note_id] = count;
   }
 
   const std::vector<NoteWithMedia>& Notes() const {
@@ -110,6 +171,8 @@ class FakeNoteRepository final : public INoteRepository {
   }
 
   std::vector<NoteWithMedia> notes_;
+  std::map<std::uint64_t, std::uint64_t> like_counts_;
+  std::map<std::uint64_t, std::uint64_t> comment_counts_;
   std::uint64_t next_id_ = 0;
 };
 

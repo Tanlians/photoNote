@@ -47,13 +47,14 @@ Result<std::uint64_t> PathId(const HttpRequestContext& request, const char* name
 }  // namespace
 
 NoteHandlers::NoteHandlers(CreateNote& create, UpdateNote& update, DeleteNote& remove, GetNote& get,
-                           ListNotes& list, ListUserNotes& list_user)
+                           ListNotes& list, ListUserNotes& list_user, ListRankings& rankings)
     : create_(create),
       update_(update),
       remove_(remove),
       get_(get),
       list_(list),
-      list_user_(list_user) {
+      list_user_(list_user),
+      rankings_(rankings) {
 }
 
 Status NoteHandlers::Create(const HttpRequestContext& request, HttpResponse& response) const {
@@ -131,6 +132,14 @@ Status NoteHandlers::ListUser(const HttpRequestContext& request, HttpResponse& r
   auto result = list_user_.Execute(user_id.value(), query.value().cursor, query.value().limit);
   if (!result.ok()) return Status::Err(result.error());
   return Success(NoteListJson(result.value()), request, response);
+}
+
+Status NoteHandlers::Rankings(const HttpRequestContext& request, HttpResponse& response) const {
+  auto query = ParseListRankingsQuery(request);
+  if (!query.ok()) return Status::Err(query.error());
+  auto result = rankings_.Execute(query.value());
+  if (!result.ok()) return Status::Err(result.error());
+  return Success(RankingListJson(result.value(), query.value().sort), request, response);
 }
 
 }  // namespace note

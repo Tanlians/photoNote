@@ -112,12 +112,51 @@ Result<ListNotesQuery> ParseListNotesQuery(const HttpRequestContext& request) {
   return Result<ListNotesQuery>::Ok(query);
 }
 
+Result<ListRankingsRequest> ParseListRankingsQuery(const HttpRequestContext& request) {
+  auto params = ParseQueryString(request.query);
+  if (!params.ok()) return Result<ListRankingsRequest>::Err(params.error());
+
+  ListRankingsRequest query;
+  const auto sort = params.value().find("sort");
+  if (sort != params.value().end()) {
+    if (sort->second == "likes") {
+      query.sort = RankingSort::kLikes;
+    } else if (sort->second == "views") {
+      query.sort = RankingSort::kViews;
+    } else {
+      return Result<ListRankingsRequest>::Err(Invalid("sort must be likes or views"));
+    }
+  }
+  const auto cursor = params.value().find("cursor");
+  if (cursor != params.value().end()) {
+    auto decoded = DecodeRankingCursor(cursor->second);
+    if (!decoded.ok()) return Result<ListRankingsRequest>::Err(decoded.error());
+    if (decoded.value().sort != query.sort) {
+      return Result<ListRankingsRequest>::Err(Invalid("ranking cursor does not match sort"));
+    }
+    query.cursor = decoded.value();
+  }
+  const auto limit = params.value().find("limit");
+  if (limit != params.value().end()) {
+    std::uint64_t value = 0;
+    const char* begin = limit->second.data();
+    const char* end = begin + limit->second.size();
+    const auto parsed = std::from_chars(begin, end, value);
+    if (parsed.ec != std::errc() || parsed.ptr != end || value == 0 || value > 50) {
+      return Result<ListRankingsRequest>::Err(Invalid("limit must be 1-50"));
+    }
+    query.limit = static_cast<std::size_t>(value);
+  }
+  return Result<ListRankingsRequest>::Ok(query);
+}
+
 JsonObject NoteJson(const NoteWithMedia& note) {
   JsonObject object;
   object.AddInt64("id", static_cast<std::int64_t>(note.note.id));
   object.AddInt64("author_user_id", static_cast<std::int64_t>(note.note.author_user_id));
   object.AddString("title", note.note.title);
   object.AddString("content", note.note.content);
+  object.AddInt64("view_count", static_cast<std::int64_t>(note.note.view_count));
   std::vector<std::int64_t> media_ids;
   media_ids.reserve(note.media_ids.size());
   for (const std::uint64_t id : note.media_ids) {
@@ -127,6 +166,30 @@ JsonObject NoteJson(const NoteWithMedia& note) {
   object.AddString("created_at", FormatApiTime(note.note.created_at));
   object.AddString("updated_at", FormatApiTime(note.note.updated_at));
   return object;
+}
+
+JsonObject RankedNoteJson(const RankedNote& note) {
+  JsonObject object = NoteJson(note.note);
+  object.AddInt64("like_count", static_cast<std::int64_t>(note.like_count));
+  object.AddInt64("comment_count", static_cast<std::int64_t>(note.comment_count));
+  return object;
+}
+
+JsonObject RankingListJson(const RankingListResult& result, RankingSort sort) {
+  JsonObject data;
+  std::vector<JsonObject> items;
+  items.reserve(result.notes.size());
+  for (const RankedNote& note : result.notes) {
+    items.push_back(RankedNoteJson(note));
+  }
+  data.AddString("sort", sort == RankingSort::kLikes ? "likes" : "views");
+  data.AddObjectArray("items", items);
+  if (result.next_cursor.has_value()) {
+    data.AddString("next_cursor", *result.next_cursor);
+  } else {
+    data.AddNull("next_cursor");
+  }
+  return data;
 }
 
 JsonObject NoteListJson(const NoteListResult& result) {

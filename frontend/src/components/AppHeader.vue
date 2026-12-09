@@ -25,6 +25,7 @@ async function logout(): Promise<void> {
 
     <nav class="nav">
       <RouterLink class="nav-link" :to="{ name: 'home' }">发现</RouterLink>
+      <RouterLink class="nav-link" :to="{ name: 'rankings' }">榜单</RouterLink>
       <RouterLink v-if="auth.isAuthenticated" class="nav-link" :to="{ name: 'compose' }">
         写笔记
       </RouterLink>

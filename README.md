@@ -13,6 +13,7 @@ ImageNote 是一个图片笔记社区：用户上传图片、发布图文笔记�
 - Phase 5：Interaction 评论、点赞、互动统计
 - Phase 6：Vue 前端
 - Phase 7：登录限频、维护清理、N+1 优化、媒体 key/校验和完整性、压测/健康快照/备份恢复工具
+- Phase 8：浏览计数、点赞/浏览排行榜、完整榜单页、图片灯箱浏览与下载
 
 > 本 README 同时作为编译、运行和运维入口。更细的 API、数据库和设计文档在
 > [`docs/`](docs/) 下。
@@ -69,6 +70,15 @@ source ./env.sh
 ```bash
 ./scripts/start_all.sh --with-nginx
 ```
+
+如果希望 **只暴露 Nginx，不启动 Vite**：
+
+```bash
+./scripts/start_all.sh --nginx-only
+```
+
+`--with-nginx` 是“Vite + Nginx 同时运行”，所以 `5173` 和 `8088` 都可访问；
+`--nginx-only` 不启动 Vite，但仍会构建 `frontend/dist`，只通过 `8088` 提供页面。
 
 Nginx 监听 `8088`，实际链路：
 
@@ -281,9 +291,10 @@ delivery/http/  DTO 和 Handler
 | 能力 | 说明 |
 |---|---|
 | 创建/编辑/删除 | 事务内维护 `notes` 和 `note_media` |
-| 详情 | 笔记 + 有序媒体 ID |
+| 详情 | 笔记 + 有序媒体 ID；成功读取后 best-effort 增加 `view_count` |
 | 列表 | 公开最新列表，`(created_at, id)` keyset 游标 |
 | 用户列表 | 某一用户的笔记 |
+| 排行榜 | 按点赞数或浏览数排序，返回点赞/评论汇总；游标分页可加载完整榜单 |
 | 图片校验 | 通过 Media 公开查询验证归属和状态 |
 | 性能 | 列表使用一条 `WHERE note_id IN (...)` 批量加载媒体，避免 N+1 |
 
@@ -322,15 +333,15 @@ Composition Root：
 |---|---|
 | `src/api/client.ts` | 统一解析 `{code,message,data,request_id}`，401 通知 |
 | `src/api/auth.ts` | 注册/登录/登出/me/用户/资料 |
-| `src/api/notes.ts` | 笔记列表/详情/创建/更新/删除 |
+| `src/api/notes.ts` | 笔记列表/详情/创建/更新/删除、点赞/浏览排行 |
 | `src/api/media.ts` | 图片上传/查询/删除 |
 | `src/api/interactions.ts` | 评论/点赞/汇总 |
 | `src/api/token.ts` | Bearer token 存 `sessionStorage` |
 | `src/stores/auth.ts` | 登录态、`/me` 恢复、登录/登出 |
 | `src/stores/users.ts` / `media.ts` | 用户/图片信息缓存 |
 | `src/router/index.ts` | 页面路由、`requiresAuth`/`guestOnly` |
-| `src/views/` | 首页、登录、注册、发布/编辑、详情、个人主页、404 |
-| `src/components/` | Header、NoteCard、ImageGrid、StatePanel |
+| `src/views/` | 首页（排行 + 最新流）、完整榜单、登录、注册、发布/编辑、详情、个人主页、404 |
+| `src/components/` | Header、NoteCard、RankingEntry、ImageGrid（含灯箱）、StatePanel |
 | `src/pixel-theme.css` | 像素风主题覆盖；Fusion Pixel 字体、硬边框、像素网格 |
 | `public/fonts/` | Fusion Pixel 字体及 SIL OFL 1.1 许可证 |
 
@@ -354,9 +365,11 @@ Composition Root：
 0006_note_media.up.sql
 0007_comments.up.sql
 0008_note_likes.up.sql
+0009_media_storage_integrity.up.sql
+0010_note_view_count.up.sql
 ```
 
-主要表：`users`、`user_sessions`、`media_objects`、`notes`、`note_media`、`comments`、`note_likes`、`schema_migrations`。
+主要表：`users`、`user_sessions`、`media_objects`、`notes`、`note_media`、`comments`、`note_likes`、`schema_migrations`。排名不单独建表，点赞/评论数从 MySQL 聚合，浏览数保存在 `notes.view_count`。
 
 ---
 
@@ -732,10 +745,11 @@ Nginx 示例包含 SPA fallback、API 反代、登录/API 限流、安全响应�
 | DELETE | `/api/v1/images/{id}` | 删除图片（Bearer，所有者） |
 | POST | `/api/v1/notes` | 创建笔记（Bearer） |
 | GET | `/api/v1/notes?limit=&cursor=` | 最新笔记，游标分页 |
-| GET | `/api/v1/notes/{id}` | 笔记详情 |
+| GET | `/api/v1/notes/{id}` | 笔记详情；读取后增加浏览数 |
 | PATCH | `/api/v1/notes/{id}` | 编辑笔记（Bearer，作者） |
 | DELETE | `/api/v1/notes/{id}` | 删除笔记（Bearer，作者） |
 | GET | `/api/v1/users/{id}/notes?limit=&cursor=` | 用户笔记 |
+| GET | `/api/v1/rankings?sort=likes\|views&limit=&cursor=` | 点赞/浏览排行榜，游标分页 |
 | GET | `/api/v1/notes/{id}/comments?limit=` | 评论列表 |
 | POST | `/api/v1/notes/{id}/comments` | 新增评论（Bearer） |
 | DELETE | `/api/v1/comments/{id}` | 删除评论（Bearer，作者） |
@@ -758,11 +772,12 @@ Nginx 示例包含 SPA fallback、API 反代、登录/API 限流、安全响应�
 
 | 地址 | 功能 |
 |---|---|
-| `/` | 首页/最新笔记流，游标分页 |
+| `/` | 首页：点赞/浏览排行 + 最新笔记流；`?rank=views` 可直达浏览榜，返回时恢复榜单位置 |
+| `/rankings` | 完整榜单：点赞/浏览切换、20 条/页、加载更多、独立大卡片图文；`?sort=views` 直达浏览榜 |
 | `/login` | 登录，支持 redirect |
 | `/register` | 注册并自动登录 |
 | `/notes/new` | 发布笔记（需登录） |
-| `/notes/:id` | 详情、图片、图片下载、点赞、评论 |
+| `/notes/:id` | 详情、图片灯箱、原图下载、点赞、评论 |
 | `/notes/:id/edit` | 编辑自己的笔记（需登录） |
 | `/users/:id` | 用户主页、笔记列表、编辑自己的资料 |
 | 其他 | 404 |
@@ -786,7 +801,7 @@ Token 存储说明见
 | `scripts/smoke_phase1.sh` | 存活、就绪降级、request id、404/405、内部端口 |
 | `scripts/smoke_identity.sh` | 注册/登录/资料/登出/限频 |
 | `scripts/smoke_media.sh` | 图片上传/查询/删除/伪造图片 |
-| `scripts/smoke_note.sh` | 笔记 CRUD/分页/媒体关联 |
+| `scripts/smoke_note.sh` | 笔记 CRUD/分页/媒体关联/浏览计数/排行及游标分页 |
 | `scripts/smoke_interaction.sh` | 评论/点赞/级联 |
 | `scripts/start_all.sh` | 启动 MySQL/Redis/后端/Vite；`--with-nginx` 同时启动本地 Nginx |
 | `scripts/start_nginx.sh` | 用户态 Nginx：dist、API 反代、uploads、8088 |
@@ -963,6 +978,7 @@ IMAGENOTE_BACKUP_REMOTE=backup-host:/srv/photoNote ./scripts/backup.sh
 | [0009](docs/adr/0009-notes-list-batching.md) | notes 列表批量加载 |
 | [0011](docs/adr/0011-media-storage-integrity.md) | 媒体对象 key、SHA-256 和存储版本 |
 | [0012](docs/adr/0012-pixel-ui-theme.md) | 像素风前端主题 |
+| [0013](docs/adr/0013-note-view-ranking-and-lightbox.md) | 浏览计数、排行榜分页、完整榜单页和图片灯箱 |
 
 ---
 

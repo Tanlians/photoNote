@@ -216,6 +216,67 @@ TEST_F(NoteRepositoryIntegrationTest, CreatesFindsUpdatesAndListsWithCursor) {
   EXPECT_FALSE(referenced.value());
 }
 
+TEST_F(NoteRepositoryIntegrationTest, RanksByLikesAndViews) {
+  MySqlNoteRepository repository(*client_);
+  const auto now = std::chrono::system_clock::now();
+  auto first_id = repository.Create(NewNote("Ranked first", now), {});
+  ASSERT_TRUE(first_id.ok()) << first_id.error().detail;
+  auto second_id = repository.Create(NewNote("Ranked second", now), {});
+  ASSERT_TRUE(second_id.ok()) << second_id.error().detail;
+
+  auto like =
+      client_->Execute("INSERT INTO note_likes (user_id, note_id, created_at) VALUES (?, ?, ?)",
+                       {owner_id_, second_id.value(), std::string("2026-01-01 00:00:00")});
+  ASSERT_TRUE(like.ok()) << like.error().detail;
+  auto comment = client_->Execute(
+      "INSERT INTO comments (note_id, author_user_id, content, created_at) "
+      "VALUES (?, ?, 'ranked comment', ?)",
+      {second_id.value(), owner_id_, std::string("2026-01-01 00:00:00")});
+  ASSERT_TRUE(comment.ok()) << comment.error().detail;
+  ASSERT_TRUE(repository.IncrementViewCount(first_id.value()).ok());
+  ASSERT_TRUE(repository.IncrementViewCount(first_id.value()).ok());
+
+  auto by_likes = repository.ListRanked(RankingSort::kLikes, std::nullopt, 50);
+  ASSERT_TRUE(by_likes.ok()) << by_likes.error().detail;
+  bool found_second = false;
+  bool found_first = false;
+  for (const RankedNote& item : by_likes.value().notes) {
+    if (item.note.note.id == second_id.value()) {
+      found_second = true;
+      EXPECT_EQ(item.like_count, 1u);
+      EXPECT_EQ(item.comment_count, 1u);
+    }
+    if (item.note.note.id == first_id.value()) {
+      found_first = true;
+    }
+  }
+  EXPECT_TRUE(found_second);
+  EXPECT_TRUE(found_first);
+
+  auto by_views = repository.ListRanked(RankingSort::kViews, std::nullopt, 50);
+  ASSERT_TRUE(by_views.ok()) << by_views.error().detail;
+  for (const RankedNote& item : by_views.value().notes) {
+    if (item.note.note.id == first_id.value()) {
+      EXPECT_GE(item.note.note.view_count, 2u);
+    }
+  }
+
+  auto page1 = repository.ListRanked(RankingSort::kLikes, std::nullopt, 1);
+  ASSERT_TRUE(page1.ok()) << page1.error().detail;
+  ASSERT_EQ(page1.value().notes.size(), 1u);
+  ASSERT_TRUE(page1.value().has_more);
+  const RankedNote& last = page1.value().notes.back();
+  RankingCursor cursor;
+  cursor.sort = RankingSort::kLikes;
+  cursor.score = last.like_count;
+  cursor.created_at = last.note.note.created_at;
+  cursor.id = last.note.note.id;
+  auto page2 = repository.ListRanked(RankingSort::kLikes, cursor, 1);
+  ASSERT_TRUE(page2.ok()) << page2.error().detail;
+  ASSERT_EQ(page2.value().notes.size(), 1u);
+  EXPECT_NE(page2.value().notes[0].note.note.id, last.note.note.id);
+}
+
 TEST_F(NoteRepositoryIntegrationTest, ReferenceCheckerAndNoteDeletion) {
   MySqlNoteRepository repository(*client_);
   const auto now = std::chrono::system_clock::now();

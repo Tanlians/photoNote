@@ -1,11 +1,12 @@
-# Note database schema (Phase 4)
+# Note database schema (Phase 4, extended in Phase 8)
 
-Two forward-only migrations:
+Three forward-only migrations:
 
 | Version | File | Purpose |
 |---|---|---|
 | 0005 | `0005_notes.up.sql` | `notes` |
 | 0006 | `0006_note_media.up.sql` | `note_media` |
+| 0010 | `0010_note_view_count.up.sql` | `notes.view_count` and views index |
 
 ## notes
 
@@ -15,11 +16,13 @@ CREATE TABLE IF NOT EXISTS notes (
   author_user_id BIGINT UNSIGNED NOT NULL,
   title VARCHAR(120) NOT NULL,
   content TEXT NOT NULL,
+  view_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
   created_at DATETIME(6) NOT NULL,
   updated_at DATETIME(6) NOT NULL,
   PRIMARY KEY (id),
   KEY idx_notes_created (created_at, id),
   KEY idx_notes_author_created (author_user_id, created_at, id),
+  KEY idx_notes_view_count (view_count, created_at, id),
   CONSTRAINT fk_notes_author
     FOREIGN KEY (author_user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -27,6 +30,10 @@ CREATE TABLE IF NOT EXISTS notes (
 
 - `created_at`/`updated_at` are UTC.
 - List indexes match `ORDER BY created_at DESC, id DESC` and the user list.
+- `view_count` is a non-negative counter. Detail reads execute an atomic
+  `view_count = view_count + 1`; the increment is best-effort and never blocks
+  returning the note. `0010` adds the column and
+  `(view_count, created_at, id)` for views ranking.
 
 ## note_media
 
@@ -61,3 +68,32 @@ ORDER BY created_at DESC, id DESC LIMIT ?
 ```
 
 No `OFFSET` pagination is used.
+
+## Ranking read model
+
+`GET /api/v1/rankings` is computed from existing tables; it has no ranking table.
+The repository selects a page (`limit` 1–50), computes `like_count` from
+`note_likes` and `comment_count` from `comments`, then loads all media IDs with
+one batched `note_media` query. The API cursor is
+`<likes|views>:<score>:<unix_seconds>:<id>` and the repository uses:
+
+```text
+likes:
+  like_count < score
+  OR (like_count = score AND (created_at < t OR (created_at = t AND id < note_id)))
+views:
+  view_count < score
+  OR (view_count = score AND (created_at < t OR (created_at = t AND id < note_id)))
+ORDER BY score DESC, created_at DESC, id DESC
+LIMIT limit + 1
+```
+
+- The extra row decides `has_more`; only `limit` rows are returned.
+- The likes query joins derived `note_likes`/`comments` aggregates so the
+  `like_count` cursor can be filtered consistently.
+- The views query uses `idx_notes_view_count` for ordering; no Redis counter is
+  used. If the aggregate scan becomes a bottleneck, the next step is a separately
+  documented summary table refreshed asynchronously, not business logic in the
+  HTTP handler.
+- Cursor values are bound parameters; nothing from the query string is
+  concatenated into SQL.

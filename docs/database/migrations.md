@@ -19,7 +19,9 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 Phase 2 adds `users` and `user_sessions`; Phase 3 adds `media_objects`;
 Phase 4 adds `notes` and `note_media`; Phase 5 adds `comments` and
 `note_likes`; Phase 7 adds media checksum/storage-version columns in
-`0009_media_storage_integrity.up.sql`. Never edit an already-applied migration.
+`0009_media_storage_integrity.up.sql`; Phase 8 adds `notes.view_count` and its
+views index in `0010_note_view_count.up.sql`. Never edit an already-applied
+migration.
 
 ## Files
 
@@ -65,5 +67,7 @@ configuration file or logs.
 - Phase 7: `media_objects.sha256`, `storage_schema_version`, extension-capable
   `object_key`; legacy keys are migrated with
   `scripts/media_storage_tool.py migrate-keys --apply`.
+- Phase 8: `notes.view_count` plus `idx_notes_view_count`; no separate ranking
+  table. The view counter is incremented by the Note detail use case.
 
 Each phase adds new immutable migration files; do not edit applied ones.

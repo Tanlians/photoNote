@@ -11,6 +11,7 @@
 #include "delivery/http/json_object.h"
 #include "modules/note/application/create_note.h"
 #include "modules/note/application/list_notes.h"
+#include "modules/note/application/list_rankings.h"
 #include "modules/note/application/update_note.h"
 #include "modules/note/domain/note.h"
 #include "shared/result.h"
@@ -38,9 +39,12 @@ struct ListNotesQuery {
 Result<CreateNoteDto> ParseCreateNote(const HttpRequestContext& request);
 Result<UpdateNoteDto> ParseUpdateNote(const HttpRequestContext& request);
 Result<ListNotesQuery> ParseListNotesQuery(const HttpRequestContext& request);
+Result<ListRankingsRequest> ParseListRankingsQuery(const HttpRequestContext& request);
 
 JsonObject NoteJson(const NoteWithMedia& note);
 JsonObject NoteListJson(const NoteListResult& result);
+JsonObject RankedNoteJson(const RankedNote& note);
+JsonObject RankingListJson(const RankingListResult& result, RankingSort sort);
 
 }  // namespace note
 }  // namespace imagenote

@@ -6,6 +6,7 @@
 
 #include "modules/note/domain/note.h"
 #include "modules/note/domain/note_cursor.h"
+#include "modules/note/domain/ranking_cursor.h"
 #include "shared/error.h"
 
 namespace imagenote {
@@ -55,6 +56,37 @@ TEST(NoteDomainTest, EncodesAndDecodesCursor) {
   EXPECT_FALSE(DecodeNoteCursor("abc:1").ok());
   EXPECT_FALSE(DecodeNoteCursor("1:0").ok());
   EXPECT_FALSE(DecodeNoteCursor("1:2:3").ok());
+}
+
+TEST(NoteDomainTest, EncodesAndDecodesRankingCursor) {
+  RankingCursor cursor;
+  cursor.sort = RankingSort::kLikes;
+  cursor.score = 5;
+  cursor.created_at = std::chrono::system_clock::time_point{std::chrono::seconds{1796032800}};
+  cursor.id = 42;
+  const std::string encoded = EncodeRankingCursor(cursor);
+  EXPECT_EQ(encoded, "likes:5:1796032800:42");
+
+  auto decoded = DecodeRankingCursor(encoded);
+  ASSERT_TRUE(decoded.ok());
+  EXPECT_EQ(decoded.value().sort, RankingSort::kLikes);
+  EXPECT_EQ(decoded.value().score, 5u);
+  EXPECT_EQ(decoded.value().created_at, cursor.created_at);
+  EXPECT_EQ(decoded.value().id, 42u);
+
+  cursor.sort = RankingSort::kViews;
+  cursor.score = 0;
+  EXPECT_EQ(EncodeRankingCursor(cursor), "views:0:1796032800:42");
+  auto views = DecodeRankingCursor("views:0:1796032800:42");
+  ASSERT_TRUE(views.ok());
+  EXPECT_EQ(views.value().sort, RankingSort::kViews);
+
+  EXPECT_FALSE(DecodeRankingCursor("").ok());
+  EXPECT_FALSE(DecodeRankingCursor("likes:5:1").ok());
+  EXPECT_FALSE(DecodeRankingCursor("likes:5:1:0").ok());
+  EXPECT_FALSE(DecodeRankingCursor("likes:-1:1:2").ok());
+  EXPECT_FALSE(DecodeRankingCursor("likes:5:1:2:3").ok());
+  EXPECT_FALSE(DecodeRankingCursor("favorites:5:1:2").ok());
 }
 
 }  // namespace

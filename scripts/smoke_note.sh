@@ -170,6 +170,28 @@ GET_CODE="$(curl -sS --max-time 5 -o "${TMP_DIR}/note_get.json" -w '%{http_code}
 [[ "${GET_CODE}" == "200" ]] || { echo "FAIL: get note ${GET_CODE}" >&2; exit 1; }
 grep -q '"title":"First note"' "${TMP_DIR}/note_get.json"
 grep -q "\"media_ids\":\[${MEDIA_ID}\]" "${TMP_DIR}/note_get.json"
+grep -q '"view_count":1' "${TMP_DIR}/note_get.json" || {
+  echo "FAIL: detail read did not increment view_count" >&2
+  exit 1
+}
+
+RANK_LIKES_CODE="$(curl -sS --max-time 5 -o "${TMP_DIR}/rank_likes.json" -w '%{http_code}' \
+  'http://127.0.0.1:18186/api/v1/rankings?sort=likes&limit=1')"
+[[ "${RANK_LIKES_CODE}" == "200" ]] || { echo "FAIL: likes ranking ${RANK_LIKES_CODE}" >&2; exit 1; }
+grep -q '"sort":"likes"' "${TMP_DIR}/rank_likes.json"
+grep -q '"like_count":' "${TMP_DIR}/rank_likes.json"
+
+RANK_VIEWS_CODE="$(curl -sS --max-time 5 -o "${TMP_DIR}/rank_views.json" -w '%{http_code}' \
+  'http://127.0.0.1:18186/api/v1/rankings?sort=views&limit=1')"
+[[ "${RANK_VIEWS_CODE}" == "200" ]] || { echo "FAIL: views ranking ${RANK_VIEWS_CODE}" >&2; exit 1; }
+grep -q '"sort":"views"' "${TMP_DIR}/rank_views.json"
+
+RANK_BAD_CODE="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' \
+  'http://127.0.0.1:18186/api/v1/rankings?sort=unknown')"
+[[ "${RANK_BAD_CODE}" == "400" ]] || {
+  echo "FAIL: invalid ranking sort expected 400, got ${RANK_BAD_CODE}" >&2
+  exit 1
+}
 
 PATCH_CODE="$(curl -sS --max-time 5 -o "${TMP_DIR}/note_patch.json" -w '%{http_code}' \
   -X PATCH "http://127.0.0.1:18186/api/v1/notes/${NOTE_ID}" \
@@ -193,6 +215,38 @@ SECOND_CODE="$(curl -sS --max-time 5 -o "${TMP_DIR}/note2.json" -w '%{http_code}
   -d '{"title":"Second note","content":"text only"}')"
 [[ "${SECOND_CODE}" == "201" ]] || { echo "FAIL: create second note ${SECOND_CODE}" >&2; exit 1; }
 SECOND_ID="$(sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p' "${TMP_DIR}/note2.json" | head -1)"
+
+RANK_PAGE1_CODE="$(curl -sS --max-time 5 -o "${TMP_DIR}/rank_page1.json" -w '%{http_code}' \
+  'http://127.0.0.1:18186/api/v1/rankings?sort=likes&limit=1')"
+[[ "${RANK_PAGE1_CODE}" == "200" ]] || {
+  echo "FAIL: ranking page 1 ${RANK_PAGE1_CODE}" >&2
+  exit 1
+}
+RANK_CURSOR="$(sed -n 's/.*"next_cursor":"\([^"]*\)".*/\1/p' "${TMP_DIR}/rank_page1.json" | head -1)"
+[[ -n "${RANK_CURSOR}" ]] || { echo "FAIL: ranking page 1 did not return next_cursor" >&2; exit 1; }
+RANK_PAGE1_ID="$(sed -n 's/.*"items":\[{"id":\([0-9][0-9]*\).*/\1/p' "${TMP_DIR}/rank_page1.json" | head -1)"
+
+RANK_PAGE2_CODE="$(curl -sS --max-time 5 -o "${TMP_DIR}/rank_page2.json" -w '%{http_code}' \
+  -G 'http://127.0.0.1:18186/api/v1/rankings' \
+  --data-urlencode 'sort=likes' --data-urlencode 'limit=1' \
+  --data-urlencode "cursor=${RANK_CURSOR}")"
+[[ "${RANK_PAGE2_CODE}" == "200" ]] || {
+  echo "FAIL: ranking page 2 ${RANK_PAGE2_CODE}" >&2
+  exit 1
+}
+grep -q '"sort":"likes"' "${TMP_DIR}/rank_page2.json"
+RANK_PAGE2_ID="$(sed -n 's/.*"items":\[{"id":\([0-9][0-9]*\).*/\1/p' "${TMP_DIR}/rank_page2.json" | head -1)"
+[[ -n "${RANK_PAGE1_ID}" && -n "${RANK_PAGE2_ID}" && "${RANK_PAGE1_ID}" != "${RANK_PAGE2_ID}" ]] || {
+  echo "FAIL: ranking cursor repeated or missed the next note" >&2
+  exit 1
+}
+
+RANK_BAD_CURSOR_CODE="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' \
+  'http://127.0.0.1:18186/api/v1/rankings?sort=likes&limit=1&cursor=bad')"
+[[ "${RANK_BAD_CURSOR_CODE}" == "400" ]] || {
+  echo "FAIL: invalid ranking cursor expected 400, got ${RANK_BAD_CURSOR_CODE}" >&2
+  exit 1
+}
 
 LIST_CODE="$(curl -sS --max-time 5 -o "${TMP_DIR}/list1.json" -w '%{http_code}' \
   "http://127.0.0.1:18186/api/v1/notes?limit=1")"
@@ -231,4 +285,4 @@ if grep -qF "${TOKEN}" "${LOG}"; then
   exit 1
 fi
 
-echo "PASS: create note with media, get, patch, cursor list, user list, media-reference 409, note delete, media delete, log redaction"
+echo "PASS: create note with media, get+view_count, patch, cursor list, user list, ranking pagination, media-reference 409, note delete, media delete, log redaction"

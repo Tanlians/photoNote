@@ -1,5 +1,5 @@
 import { request } from './client'
-import type { Note, NotePage } from './types'
+import type { Note, NotePage, RankedNote, RankingPage, RankingSort } from './types'
 
 export interface NotePayload {
   title: string
@@ -51,4 +51,20 @@ export async function updateNote(noteId: number, payload: NotePayload): Promise<
 
 export async function deleteNote(noteId: number): Promise<void> {
   await request<Record<string, never>>(`/notes/${noteId}`, { method: 'DELETE' })
+}
+
+export async function listRankingPage(
+  sort: RankingSort,
+  cursor?: string,
+  limit = 20,
+): Promise<RankingPage> {
+  return request<RankingPage>(`/rankings${query({ sort, cursor, limit })}`)
+}
+
+export async function listRankings(
+  sort: RankingSort,
+  limit = 10,
+): Promise<RankedNote[]> {
+  const page = await listRankingPage(sort, undefined, limit)
+  return page.items
 }

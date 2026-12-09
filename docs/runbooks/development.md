@@ -79,6 +79,18 @@ Start Vite and local Nginx together:
 ./scripts/start_all.sh --with-nginx
 ```
 
+`--with-nginx` is additive: Vite remains on `5173` and is still reachable from
+the LAN. To make Nginx the only public web entry, stop the stack first and use:
+
+```bash
+./scripts/stop_all.sh --keep-deps
+./scripts/start_all.sh --nginx-only
+```
+
+`--nginx-only` builds `frontend/dist`, starts MySQL/Redis/backend/Nginx, and does
+not start Vite. If an old Vite process is still listening on 5173, the script
+prints a warning; stop it before relying on Nginx-only exposure.
+
 Nginx serves on `0.0.0.0:8088`:
 
 ```text
@@ -226,7 +238,9 @@ export IMAGENOTE_MYSQL_PASSWORD='...'
 Phase 2 has `0002_identity_users.up.sql` and `0003_identity_sessions.up.sql`;
 Phase 3 adds `0004_media_objects.up.sql`; Phase 4 adds `notes` and
 `note_media` (`0005`/`0006`); Phase 5 adds `comments` and `note_likes`
-(`0007`/`0008`). Unit/integration fixtures live under `tests/fixtures/migrations`.
+(`0007`/`0008`); Phase 7 adds `0009_media_storage_integrity.up.sql`; Phase 8 adds
+`0010_note_view_count.up.sql`. Unit/integration fixtures live under
+`tests/fixtures/migrations`.
 
 ## Smoke and integration
 
@@ -250,6 +264,28 @@ available, run the full Identity and Media API flows:
 ./scripts/smoke_media.sh
 ./scripts/smoke_note.sh
 ./scripts/smoke_interaction.sh
+```
+
+Check the ranking read model against the running backend:
+
+```bash
+curl -fsS 'http://127.0.0.1:8080/api/v1/rankings?sort=likes&limit=6'
+curl -fsS 'http://127.0.0.1:8080/api/v1/rankings?sort=views&limit=6'
+```
+
+A successful note-detail read increments `view_count`; rankings are sorted from
+MySQL aggregates and are not cached. `scripts/smoke_note.sh` also asserts the
+detail increment, the likes/views ranking response and cursor pagination.
+
+The full `/rankings` page uses the same endpoint with `limit=20` and follows the
+returned `next_cursor`:
+
+```bash
+curl -fsS 'http://127.0.0.1:8080/api/v1/rankings?sort=views&limit=20'
+# copy data.next_cursor, then:
+curl -fsS -G 'http://127.0.0.1:8080/api/v1/rankings' \
+  --data-urlencode 'sort=views' --data-urlencode 'limit=20' \
+  --data-urlencode 'cursor=<next_cursor>'
 ```
 
 ## Vue frontend (Phase 6)

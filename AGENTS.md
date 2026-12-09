@@ -26,11 +26,12 @@ source ./env.sh
 ./scripts/smoke_phase1.sh          # health/readiness/404/405/internal port
 ./scripts/smoke_identity.sh        # local MySQL/Redis; full Identity API flow
 ./scripts/smoke_media.sh           # local MySQL/Redis; multipart upload/get/delete
-./scripts/smoke_note.sh            # local MySQL/Redis; note CRUD/cursor/media association
+./scripts/smoke_note.sh            # local MySQL/Redis; note CRUD/cursor/media/views/ranking pages
 ./scripts/smoke_interaction.sh     # local MySQL/Redis; comments/likes/cascade
 ./scripts/format_check.sh          # clang-format --dry-run --Werror; exits 2 if unavailable
 ./scripts/start_all.sh             # start MySQL, Redis, backend and Vite
-./scripts/start_all.sh --with-nginx  # also serve dist/API/uploads via Nginx :8088
+./scripts/start_all.sh --with-nginx  # Vite + Nginx (both :5173 and :8088 exposed)
+./scripts/start_all.sh --nginx-only  # Nginx only; no Vite on :5173
 ./scripts/start_nginx.sh           # user-local Nginx only; backend must be ready
 ./scripts/stop_nginx.sh            # stop the local Nginx
 ./scripts/stop_all.sh              # stop the stack; --keep-deps keeps MySQL/Redis
@@ -91,6 +92,24 @@ ctest --test-dir build --output-on-failure -L unit
 - Notes use keyset pagination on `(created_at, id)`; never add OFFSET-based
   pagination. Note mutations must stay in Note application use cases and MySQL
   transactions. Media referenced by `note_media` cannot be deleted (409).
+- View counting belongs to the Note application detail use case and must remain
+  best-effort (`view_count = view_count + 1`); a counter failure must not turn a
+  readable note into an error. Rankings are a keyset-paginated read model in the
+  Note repository/application layer, backed by MySQL aggregates and
+  `notes.view_count`. The cursor carries `(sort, score, created_at, id)` and must
+  match the requested sort; never add OFFSET pagination. Do not put ranking SQL
+  or sort/cursor parsing in the HTTP handler beyond DTO validation.
+- Frontend image browsing stays plain-text and static-URL based: the lightbox
+  renders `<img>` from `/uploads/*`, supports keyboard/escape navigation, locks
+  body scroll only while open, and downloads through the same blob helper as the
+  grid. Do not route image bytes through bRPC.
+- The home page keeps `?rank=views` in the URL and stores the ranking tab, feed
+  page count and scroll position in `sessionStorage`; returning from a note must
+  restore that entry point after the feed pages have reloaded. The full
+  `/rankings` page follows the same rule with `?sort=` and `next_cursor`
+  pagination. Keep the App RouterView keyed by `route.path` (not
+  `route.fullPath`) so changing a ranking query does not remount/refetch the
+  whole page.
 - Interaction checks Note existence through the Note application query port.
   Comment content is plain text; likes use the unique `(user_id, note_id)` key
   and are idempotent. Deleting a note cascades comments/likes.

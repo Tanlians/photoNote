@@ -61,6 +61,7 @@ class DeleteNote;
 class GetNote;
 class GetNoteReference;
 class ListNotes;
+class ListRankings;
 class ListUserNotes;
 class MediaLookupAdapter;
 class MySqlNoteMediaReferenceChecker;
@@ -148,6 +149,7 @@ class Application {
   std::unique_ptr<note::GetNote> get_note_;
   std::unique_ptr<note::ListNotes> list_notes_;
   std::unique_ptr<note::ListUserNotes> list_user_notes_;
+  std::unique_ptr<note::ListRankings> list_rankings_;
   std::unique_ptr<note::NoteHandlers> note_handlers_;
 
   std::unique_ptr<interaction::MySqlCommentRepository> comment_repository_;

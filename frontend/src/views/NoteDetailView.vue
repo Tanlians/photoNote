@@ -194,6 +194,7 @@ onMounted(() => {
           <strong>{{ summary.like_count }}</strong>
         </button>
         <span class="comment-count">{{ summary.comment_count }} 条评论</span>
+        <span class="view-count">{{ note.view_count }} 次浏览</span>
       </div>
       <p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p>
 

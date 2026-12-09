@@ -66,10 +66,11 @@ npm run preview    # preview the built bundle
 
 | Path | View | Auth |
 |---|---|---|
-| `/` | latest notes feed | public |
+| `/` | likes/views ranking panel plus latest notes feed | public |
+| `/rankings` | full likes/views ranking with paginated large note entries (`?sort=views`) | public |
 | `/login`, `/register` | authentication | guest only |
 | `/notes/new` | composer | required |
-| `/notes/:id` | note detail, images, image download, likes, comments | public (writes require login) |
+| `/notes/:id` | note detail, image lightbox, image download, likes, comments | public (writes require login) |
 | `/notes/:id/edit` | composer in edit mode | required |
 | `/users/:id` | profile and user notes | public |
 | `/*` | not found | public |
@@ -89,15 +90,31 @@ authentication.
   cache author and image lookups used by cards and grids.
 - Uploads use `XMLHttpRequest` to expose progress, then the note is created
   with ordered `media_ids`.
+- The home page loads `GET /api/v1/rankings` twice: `sort=likes` and
+  `sort=views`. Tabs switch the displayed top six without a page reload. The
+  selected views tab is reflected as `?rank=views`; likes stays on `/`.
+- `/rankings` is the full ranking page. It requests 20 entries at a time and
+  follows the API’s opaque `next_cursor` from “加载更多” until `next_cursor` is
+  null. The active tab is `?sort=likes` or `?sort=views`; the home panel links
+  into the page with the currently selected sort.
+- Returning to the home page restores the last ranking tab, feed scroll position
+  and loaded page count from `sessionStorage`. Up to 10 feed pages are reloaded
+  before the scroll position is restored, so opening a note from deep in the
+  feed and coming back does not reset the entry point. The full ranking page
+  restores its sort, scroll and loaded page count the same way.
 - Note-detail images include a “下载原图” action. It fetches the static
   `/uploads/*` URL as a blob and saves it as `imagenote-<id>.<ext>`; image bytes
   are not proxied through bRPC.
+- Clicking an image opens a lightbox with previous/next navigation, `Escape` to
+  close, arrow-key navigation, body scroll locking, and the same original-image
+  download action.
 
 ## Tests
 
 Vitest currently covers envelope handling, formatting helpers and image-download
-helpers. Component and end-to-end tests are not included; the main flows are
-exercised by the backend smoke scripts and manual browser checks.
+helpers. Component and end-to-end tests are not included; ranking and lightbox
+flows are verified with `npm run typecheck`, `npm test`, `npm run build`, and
+manual browser checks against the running backend.
 
 ## Known limitations
 

@@ -1,6 +1,7 @@
 add_library(imagenote_note_domain STATIC
   domain/note.cpp
-  domain/note_cursor.cpp)
+  domain/note_cursor.cpp
+  domain/ranking_cursor.cpp)
 
 target_include_directories(imagenote_note_domain
   PUBLIC
@@ -18,6 +19,7 @@ add_library(imagenote_note_application STATIC
   application/get_note.cpp
   application/get_note_reference.cpp
   application/list_notes.cpp
+  application/list_rankings.cpp
   application/list_user_notes.cpp
   application/update_note.cpp)
 

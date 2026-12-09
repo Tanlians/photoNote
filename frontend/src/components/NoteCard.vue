@@ -36,6 +36,11 @@ watch(
     <div class="note-body">
       <h3 class="note-title">{{ note.title }}</h3>
       <p v-if="note.content" class="note-excerpt">{{ excerpt(note.content) }}</p>
+      <div class="note-stats">
+        <span>◉ {{ note.view_count }} 浏览</span>
+        <span v-if="note.like_count !== undefined">♥ {{ note.like_count }}</span>
+        <span v-if="note.comment_count !== undefined">✎ {{ note.comment_count }}</span>
+      </div>
       <div class="note-meta">
         <span class="note-author">
           <span class="avatar avatar-tiny">{{ initials(authorName) }}</span>

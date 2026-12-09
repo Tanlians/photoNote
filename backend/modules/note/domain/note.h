@@ -17,6 +17,7 @@ struct Note {
   std::uint64_t author_user_id = 0;
   std::string title;
   std::string content;
+  std::uint64_t view_count = 0;
   std::chrono::system_clock::time_point created_at{};
   std::chrono::system_clock::time_point updated_at{};
 };
@@ -24,6 +25,17 @@ struct Note {
 struct NoteWithMedia {
   Note note;
   std::vector<std::uint64_t> media_ids;
+};
+
+enum class RankingSort {
+  kLikes,
+  kViews,
+};
+
+struct RankedNote {
+  NoteWithMedia note;
+  std::uint64_t like_count = 0;
+  std::uint64_t comment_count = 0;
 };
 
 // Trims the title; requires 1-120 bytes and rejects control characters.

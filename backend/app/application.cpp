@@ -50,6 +50,7 @@
 #include "modules/note/application/get_note.h"
 #include "modules/note/application/get_note_reference.h"
 #include "modules/note/application/list_notes.h"
+#include "modules/note/application/list_rankings.h"
 #include "modules/note/application/list_user_notes.h"
 #include "modules/note/application/update_note.h"
 #include "modules/note/delivery/http/note_handlers.h"
@@ -156,9 +157,10 @@ Result<std::unique_ptr<Application>> Application::Create(
   app->get_note_ = std::make_unique<note::GetNote>(*app->note_repository_);
   app->list_notes_ = std::make_unique<note::ListNotes>(*app->note_repository_);
   app->list_user_notes_ = std::make_unique<note::ListUserNotes>(*app->note_repository_);
+  app->list_rankings_ = std::make_unique<note::ListRankings>(*app->note_repository_);
   app->note_handlers_ = std::make_unique<note::NoteHandlers>(
       *app->create_note_, *app->update_note_, *app->delete_note_, *app->get_note_,
-      *app->list_notes_, *app->list_user_notes_);
+      *app->list_notes_, *app->list_user_notes_, *app->list_rankings_);
 
   app->comment_repository_ = std::make_unique<interaction::MySqlCommentRepository>(*app->mysql_);
   app->like_repository_ = std::make_unique<interaction::MySqlLikeRepository>(*app->mysql_);
@@ -278,6 +280,10 @@ Status Application::Start() {
   router_->Add(HttpMethod::kGet, "/api/v1/notes",
                [this](const HttpRequestContext& request, HttpResponse& response) {
                  return note_handlers_->List(request, response);
+               });
+  router_->Add(HttpMethod::kGet, "/api/v1/rankings",
+               [this](const HttpRequestContext& request, HttpResponse& response) {
+                 return note_handlers_->Rankings(request, response);
                });
   router_->Add(HttpMethod::kGet, "/api/v1/notes/:note_id",
                [this](const HttpRequestContext& request, HttpResponse& response) {

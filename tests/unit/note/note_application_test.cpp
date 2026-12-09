@@ -9,6 +9,7 @@
 #include "modules/note/application/delete_note.h"
 #include "modules/note/application/get_note.h"
 #include "modules/note/application/list_notes.h"
+#include "modules/note/application/list_rankings.h"
 #include "modules/note/application/list_user_notes.h"
 #include "modules/note/application/update_note.h"
 #include "modules/note/domain/note.h"
@@ -47,7 +48,8 @@ class NoteApplicationTest : public ::testing::Test {
         remove_(repository_),
         get_(repository_),
         list_(repository_),
-        list_user_(repository_) {
+        list_user_(repository_),
+        rankings_(repository_) {
     media_.Add(1, 7, true);
     media_.Add(2, 7, true);
     media_.Add(3, 8, true);
@@ -71,6 +73,7 @@ class NoteApplicationTest : public ::testing::Test {
   GetNote get_;
   ListNotes list_;
   ListUserNotes list_user_;
+  ListRankings rankings_;
 };
 
 TEST_F(NoteApplicationTest, CreatesNoteWithOwnedMedia) {
@@ -175,6 +178,83 @@ TEST_F(NoteApplicationTest, PaginatesLatestAndUserLists) {
   ASSERT_TRUE(user_page.ok());
   ASSERT_EQ(user_page.value().notes.size(), 2u);
   EXPECT_EQ(user_page.value().notes[0].note.title, "Second");
+}
+
+TEST_F(NoteApplicationTest, DetailViewsIncrementCounter) {
+  const auto created = create_.Execute(Request());
+  ASSERT_TRUE(created.ok());
+  EXPECT_EQ(created.value().note.view_count, 0u);
+
+  auto first = get_.Execute(created.value().note.id);
+  ASSERT_TRUE(first.ok());
+  EXPECT_EQ(first.value().note.view_count, 1u);
+
+  auto second = get_.Execute(created.value().note.id);
+  ASSERT_TRUE(second.ok());
+  EXPECT_EQ(second.value().note.view_count, 2u);
+}
+
+TEST_F(NoteApplicationTest, RanksByLikesAndViews) {
+  auto first = create_.Execute(Request(7, "First"));
+  ASSERT_TRUE(first.ok());
+  auto second = create_.Execute(Request(7, "Second"));
+  ASSERT_TRUE(second.ok());
+
+  repository_.SetLikeCount(second.value().note.id, 5);
+  (void)get_.Execute(first.value().note.id);
+  (void)get_.Execute(first.value().note.id);
+
+  ListRankingsRequest by_likes;
+  by_likes.sort = RankingSort::kLikes;
+  auto likes = rankings_.Execute(by_likes);
+  ASSERT_TRUE(likes.ok()) << likes.error().detail;
+  ASSERT_EQ(likes.value().notes.size(), 2u);
+  EXPECT_FALSE(likes.value().next_cursor.has_value());
+  EXPECT_EQ(likes.value().notes[0].note.note.title, "Second");
+  EXPECT_EQ(likes.value().notes[0].like_count, 5u);
+
+  ListRankingsRequest by_views;
+  by_views.sort = RankingSort::kViews;
+  auto views = rankings_.Execute(by_views);
+  ASSERT_TRUE(views.ok());
+  ASSERT_EQ(views.value().notes.size(), 2u);
+  EXPECT_EQ(views.value().notes[0].note.note.title, "First");
+  EXPECT_EQ(views.value().notes[0].note.note.view_count, 2u);
+
+  ListRankingsRequest first_page;
+  first_page.sort = RankingSort::kLikes;
+  first_page.limit = 1;
+  auto page1 = rankings_.Execute(first_page);
+  ASSERT_TRUE(page1.ok()) << page1.error().detail;
+  ASSERT_EQ(page1.value().notes.size(), 1u);
+  ASSERT_TRUE(page1.value().next_cursor.has_value());
+
+  auto cursor = DecodeRankingCursor(*page1.value().next_cursor);
+  ASSERT_TRUE(cursor.ok()) << cursor.error().detail;
+  EXPECT_EQ(cursor.value().sort, RankingSort::kLikes);
+  EXPECT_EQ(cursor.value().score, 5u);
+
+  ListRankingsRequest second_page;
+  second_page.sort = RankingSort::kLikes;
+  second_page.limit = 1;
+  second_page.cursor = cursor.value();
+  auto page2 = rankings_.Execute(second_page);
+  ASSERT_TRUE(page2.ok()) << page2.error().detail;
+  ASSERT_EQ(page2.value().notes.size(), 1u);
+  EXPECT_EQ(page2.value().notes[0].note.note.title, "First");
+  EXPECT_FALSE(page2.value().next_cursor.has_value());
+
+  ListRankingsRequest mismatched = second_page;
+  mismatched.sort = RankingSort::kViews;
+  auto mismatch = rankings_.Execute(mismatched);
+  ASSERT_FALSE(mismatch.ok());
+  EXPECT_EQ(mismatch.error().code, ErrorCode::kInvalidArgument);
+
+  ListRankingsRequest invalid;
+  invalid.limit = 0;
+  auto rejected = rankings_.Execute(invalid);
+  ASSERT_FALSE(rejected.ok());
+  EXPECT_EQ(rejected.error().code, ErrorCode::kInvalidArgument);
 }
 
 }  // namespace
