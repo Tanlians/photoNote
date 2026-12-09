@@ -92,7 +92,15 @@ if [[ ! -f "${FRONTEND_ROOT}/index.html" ]] ||
   echo "building frontend for Nginx..."
   (cd "${ROOT}/frontend" && npm run build)
 fi
-if ! curl -fsS --max-time 3 "${BACKEND_API}/readyz" >/dev/null 2>&1; then
+backend_ready=0
+for _ in $(seq 1 30); do
+  if curl -fsS --max-time 2 "${BACKEND_API}/readyz" >/dev/null 2>&1; then
+    backend_ready=1
+    break
+  fi
+  sleep 0.5
+done
+if [[ "${backend_ready}" != "1" ]]; then
   echo "error: backend is not ready at ${BACKEND_API}" >&2
   echo "       start it first with ./scripts/start_all.sh" >&2
   exit 1

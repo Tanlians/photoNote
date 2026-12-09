@@ -25,10 +25,11 @@ FRONTEND_HOST="${IMAGENOTE_FRONTEND_HOST:-0.0.0.0}"
 FRONTEND_PORT="${IMAGENOTE_FRONTEND_PORT:-5173}"
 BACKEND_PORT=8080
 WITH_NGINX=false
+NGINX_ONLY=false
 
 usage() {
   cat <<'EOF'
-Usage: scripts/start_all.sh [--host <address>] [--with-nginx]
+Usage: scripts/start_all.sh [--host <address>] [--with-nginx | --nginx-only]
 
 Starts MySQL, Redis, the bRPC backend and the Vite dev server, skipping any
 service that is already listening. The frontend listens on 0.0.0.0 by default
@@ -37,6 +38,7 @@ so it can be opened from another machine on the LAN.
 Options:
   --host <address>  Vite bind address (default: 0.0.0.0, env IMAGENOTE_FRONTEND_HOST)
   --with-nginx      Also build frontend/dist and start local Nginx on :8088
+  --nginx-only      Start Nginx on :8088 instead of Vite (only public web entry)
   -h, --help        Show this help
 EOF
 }
@@ -52,6 +54,11 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --with-nginx)
+      WITH_NGINX=true
+      shift
+      ;;
+    --nginx-only)
+      NGINX_ONLY=true
       WITH_NGINX=true
       shift
       ;;
@@ -291,7 +298,11 @@ start_frontend() {
 start_mysql
 start_redis
 start_backend
-start_frontend
+if [[ "${NGINX_ONLY}" != "true" ]]; then
+  start_frontend
+elif port_open "${FRONTEND_PORT}"; then
+  echo "warning: Vite is still running on port ${FRONTEND_PORT}; stop it first if 5173 must not be exposed" >&2
+fi
 if [[ "${WITH_NGINX}" == "true" ]]; then
   "${ROOT}/scripts/start_nginx.sh"
 fi
@@ -301,20 +312,26 @@ LAN_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 
 echo
 echo "ImageNote is running:"
-echo "  Web (local): http://127.0.0.1:${FRONTEND_PORT}"
-if [[ "${FRONTEND_HOST}" == "0.0.0.0" && -n "${LAN_IP}" ]]; then
-  echo "  Web (LAN):   http://${LAN_IP}:${FRONTEND_PORT}"
+if [[ "${NGINX_ONLY}" != "true" ]]; then
+  echo "  Web (local): http://127.0.0.1:${FRONTEND_PORT}"
+  if [[ "${FRONTEND_HOST}" == "0.0.0.0" && -n "${LAN_IP}" ]]; then
+    echo "  Web (LAN):   http://${LAN_IP}:${FRONTEND_PORT}"
+  fi
+else
+  echo "  Web:         http://127.0.0.1:8088 (Nginx only)"
 fi
 echo "  API:         http://127.0.0.1:${BACKEND_PORT}"
 echo "  MySQL:       127.0.0.1:3307"
 echo "  Redis:       127.0.0.1:6379"
-if [[ -n "${PUBLIC_URL}" ]]; then
+if [[ "${NGINX_ONLY}" == "true" ]]; then
+  echo "  Images:      same-origin /uploads via Nginx"
+elif [[ -n "${PUBLIC_URL}" ]]; then
   echo "  Image base:  ${PUBLIC_URL}"
 fi
 echo "  Logs:        ${LOG_DIR}"
 echo "  Stop:        ./scripts/stop_all.sh"
 
-if [[ "${FRONTEND_HOST}" == "0.0.0.0" && -n "${PUBLIC_URL}" ]]; then
+if [[ "${NGINX_ONLY}" != "true" && "${FRONTEND_HOST}" == "0.0.0.0" && -n "${PUBLIC_URL}" ]]; then
   if [[ "${PUBLIC_URL}" == *"127.0.0.1"* || "${PUBLIC_URL}" == *"localhost"* ]]; then
     echo
     echo "warning: storage.public_base_url uses localhost, so images will not load" >&2

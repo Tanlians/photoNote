@@ -18,10 +18,11 @@ usage() {
   cat <<'EOF'
 Usage: scripts/stop_all.sh [--keep-deps]
 
-Stops the Vite frontend, the bRPC backend, MySQL (127.0.0.1:3307) and Redis
-(127.0.0.1:6379). Safe to run when some or all services are already stopped.
-A Redis instance controlled by redis-server.service cannot be stopped without
-sudo and is left running with an explicit message.
+Stops the Vite frontend, local Nginx (if started), the bRPC backend, MySQL
+(127.0.0.1:3307) and Redis (127.0.0.1:6379). Safe to run when some or all
+services are already stopped. A Redis instance controlled by
+redis-server.service cannot be stopped without sudo and is left running with an
+explicit message.
 
 Options:
   --keep-deps   Leave MySQL and Redis running
@@ -193,7 +194,7 @@ stop_mysql() {
 failed=0
 redis_external=false
 if [[ -x "${ROOT}/scripts/stop_nginx.sh" ]]; then
-  "${ROOT}/scripts/stop_nginx.sh" >/dev/null || true
+  "${ROOT}/scripts/stop_nginx.sh" || true
 fi
 stop_pid_file "Frontend" "${STATE_DIR}/frontend.pid" 100 "vite" || failed=1
 stop_pid_file "Backend" "${STATE_DIR}/backend.pid" 100 "imagenote_server" || failed=1
